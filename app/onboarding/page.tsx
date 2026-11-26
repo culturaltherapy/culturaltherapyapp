@@ -31,6 +31,7 @@ import {
   validateMeaningful,
   validateShortLabel,
   getPromptValidationRule,
+  defaultPromptVisibility,
 } from "@/lib/validation";
 
 type State = {
@@ -219,7 +220,7 @@ export default function Onboarding() {
           prompt_id: `onboarding_${i}`,
           question: p.question,
           answer: p.answer.trim(),
-          visibility: "tribe",
+          visibility: defaultPromptVisibility(p.question, promptLibrary),
         }))
       );
     }
@@ -406,7 +407,7 @@ export default function Onboarding() {
                 prompt_id: `onboarding_${i}`,
                 question: p.question,
                 answer: p.answer.trim(),
-                visibility: "tribe" as const,
+                visibility: defaultPromptVisibility(p.question, promptLibrary),
               }))
             );
           }
@@ -1007,9 +1008,9 @@ function StepDiagnosis({ s, patch }: { s: State; patch: (p: Partial<State>) => v
 function StepPrompts({ s, patch }: { s: State; patch: (p: Partial<State>) => void }) {
   // Group prompts by depth — users can pick which ones speak to them.
   const groups = [
-    { title: "Light", prompts: promptLibrary.light },
-    { title: "Deeper", prompts: promptLibrary.medium },
-    { title: "Heavy — only if it feels right", prompts: promptLibrary.heavy },
+    { title: "Light · any member can read these", prompts: promptLibrary.light },
+    { title: "Deeper · only your Tribe can read these", prompts: promptLibrary.medium },
+    { title: "Heavy · only if it feels right · kept private to you", prompts: promptLibrary.heavy },
   ];
 
   function setAnswer(q: string, v: string) {

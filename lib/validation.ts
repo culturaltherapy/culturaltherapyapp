@@ -50,6 +50,28 @@ export function getPromptValidationRule(
   return { minChars: 4, minWords: 1 };
 }
 
+export type PromptWeight = "light" | "medium" | "heavy";
+type PromptLibrary = { light: string[]; medium: string[]; heavy: string[] };
+
+/** Which depth a prompt question belongs to. Unknown questions count as medium. */
+export function promptWeight(question: string, library: PromptLibrary): PromptWeight {
+  if (library.light.includes(question)) return "light";
+  if (library.heavy.includes(question)) return "heavy";
+  return "medium";
+}
+
+/**
+ * Default visibility for a prompt answer (HANDOFF §7): light prompts are
+ * public, medium prompts are Tribe-only, heavy prompts stay private.
+ */
+export function defaultPromptVisibility(
+  question: string,
+  library: PromptLibrary
+): "public" | "tribe" | "private" {
+  const w = promptWeight(question, library);
+  return w === "light" ? "public" : w === "heavy" ? "private" : "tribe";
+}
+
 /** Best for short fields like alias or custom language: 2–N chars, contains letter/digit. */
 export function validateShortLabel(
   text: string | null | undefined,

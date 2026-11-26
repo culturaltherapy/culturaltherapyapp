@@ -24,7 +24,7 @@ import { Icon } from "@/components/ui/Icon";
 import { LanguagePicker } from "@/components/ui/LanguagePicker";
 import { TagPicker } from "@/components/ui/TagPicker";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { validateMeaningful, validateShortLabel } from "@/lib/validation";
+import { validateMeaningful, validateShortLabel, defaultPromptVisibility } from "@/lib/validation";
 import { useProfileMedia } from "@/lib/hooks/useProfileMedia";
 import { MediaUploader } from "@/components/media/MediaUploader";
 import { MediaGallery } from "@/components/media/MediaGallery";
@@ -906,7 +906,7 @@ function PromptsEditor({ userId, existing, onSaved }: {
             prompt_id: `prompt_${i}`,
             question: d.question,
             answer: d.answer.trim(),
-            visibility: "tribe" as const,
+            visibility: defaultPromptVisibility(d.question, promptLibrary),
           }))
         );
         if (insError) throw insError;
@@ -953,6 +953,10 @@ function PromptsEditor({ userId, existing, onSaved }: {
         </div>
       ))}
 
+      <p className="text-xs text-ink3">
+        Light prompts can be read by any member, deeper prompts only by your Tribe,
+        and heavy prompts stay private to you.
+      </p>
       <button onClick={add} className="text-sm text-terracotta hover:underline">+ Add another prompt</button>
 
       {err && <p className="text-sm text-crisis">{err}</p>}

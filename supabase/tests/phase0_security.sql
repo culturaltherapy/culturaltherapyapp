@@ -1,6 +1,7 @@
 -- supabase/tests/phase0_security.sql
 --
--- Checks migrations 028 (privilege guard) and 029 (presence split).
+-- Checks migrations 028 (privilege guard), 029 (presence split) and
+-- 030 (prompt visibility).
 -- Paste into the Supabase SQL editor and run. Everything happens inside a
 -- transaction that is rolled back, so no data changes. Results appear as
 -- NOTICE lines: every line should start with PASS.
@@ -111,6 +112,29 @@ do $$ declare n int; begin
    where user_id = current_setting('test.a')::uuid;
   if n = 0 then raise notice 'PASS 10: Tribe-only diagnosis hidden from a non-Tribe-mate';
   else raise notice 'FAIL 10: Tribe-only diagnosis visible to a non-Tribe-mate'; end if;
+end $$;
+
+-- ── Prompt visibility (030) ─────────────────────────────────
+select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.a'), 'role', 'authenticated')::text, true);
+insert into public.profile_prompts (user_id, prompt_id, question, answer, visibility) values
+  (auth.uid(), '__t_public',  '__test light',  'test answer', 'public'),
+  (auth.uid(), '__t_tribe',   '__test medium', 'test answer', 'tribe'),
+  (auth.uid(), '__t_private', '__test heavy',  'test answer', 'private');
+
+select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.b'), 'role', 'authenticated')::text, true);
+do $$ declare n_pub int; n_tribe int; n_priv int; begin
+  select count(*) filter (where prompt_id = '__t_public'),
+         count(*) filter (where prompt_id = '__t_tribe'),
+         count(*) filter (where prompt_id = '__t_private')
+    into n_pub, n_tribe, n_priv
+    from public.profile_prompts
+   where user_id = current_setting('test.a')::uuid;
+  if n_pub = 1 then raise notice 'PASS 11: public prompt visible to members';
+  else raise notice 'FAIL 11: public prompt not visible'; end if;
+  if n_tribe = 0 then raise notice 'PASS 12: Tribe-only prompt hidden from a non-Tribe-mate';
+  else raise notice 'FAIL 12: Tribe-only prompt visible to a non-Tribe-mate'; end if;
+  if n_priv = 0 then raise notice 'PASS 13: private prompt hidden from other members';
+  else raise notice 'FAIL 13: private prompt visible to another member'; end if;
 end $$;
 
 rollback;
