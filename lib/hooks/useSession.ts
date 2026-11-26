@@ -2,6 +2,7 @@
 import * as React from "react";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/supabase/types";
+import { PRESENCE_EMBED, flattenPresence, saveLivedExperiencePresence } from "@/lib/presence";
 
 type SessionState = {
   userId: string | null;
@@ -44,23 +45,26 @@ export function useSession(): SessionState {
             languages: s.languages,
             country: s.country,
             city: s.shareCity ? s.city || null : null,
-            experience_tags: s.experienceTags,
-            diagnosis: s.diagnosis || null,
-            diagnosis_visibility: s.diagnosisVisible ? "tribe" : "private",
-            id_verified: true,
             accepts_tribe_requests: true,
             accepts_dms: true
           }, { onConflict: "id" });
+          await saveLivedExperiencePresence(supa, session.user.id, {
+            experienceTags: s.experienceTags ?? [],
+            diagnosis: s.diagnosis || null,
+            diagnosisVisibility: s.diagnosisVisible ? "tribe" : "private",
+          });
+          // id_verified is guarded server-side (migration 028).
+          await (supa as any).rpc("mark_id_verified_simulated");
           localStorage.removeItem("ct_pending_profile");
         } catch (_) {}
       }
 
       const { data: profile } = await supa
         .from("profiles")
-        .select("*")
+        .select(`*, ${PRESENCE_EMBED}`)
         .eq("id", session.user.id)
         .single();
-      setState({ userId: session.user.id, profile: profile ?? null, loading: false });
+      setState({ userId: session.user.id, profile: (flattenPresence(profile as any) as Profile | null) ?? null, loading: false });
     }
 
     load();

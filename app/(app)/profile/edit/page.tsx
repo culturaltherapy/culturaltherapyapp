@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/hooks/useSession";
 import { useUserPrompts } from "@/lib/hooks/useMyPrompts";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { saveLivedExperiencePresence } from "@/lib/presence";
 import {
   experienceTagPool,
   promptLibrary,
@@ -657,7 +658,12 @@ function ExperienceEditor({ userId, profile, onSaved }: { userId: string; profil
   const customTags = tags.filter((t) => !experienceTagPool.includes(t));
 
   return (
-    <SaveForm userId={userId} patch={{ experience_tags: tags }} onSaved={onSaved}>
+    <SaveForm
+      userId={userId}
+      patch={{}}
+      saveWith={(supa) => saveLivedExperiencePresence(supa, userId, { experienceTags: tags })}
+      onSaved={onSaved}
+    >
       <Field label="Touchpoints" hint="Pick what you want a Tribe to recognise.">
         {customTags.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-2">
@@ -697,10 +703,11 @@ function DiagnosisEditor({ userId, profile, onSaved }: { userId: string; profile
   return (
     <SaveForm
       userId={userId}
-      patch={{
+      patch={{}}
+      saveWith={(supa) => saveLivedExperiencePresence(supa, userId, {
         diagnosis: diagnosis.trim() || null,
-        diagnosis_visibility: visible ? "tribe" : "private",
-      }}
+        diagnosisVisibility: visible ? "tribe" : "private",
+      })}
       onSaved={onSaved}
     >
       <Field label="Diagnosis (optional)">
@@ -1033,6 +1040,7 @@ function SaveForm({
   onSaved,
   disabled,
   beforeSave,
+  saveWith,
   children,
 }: {
   userId: string;
@@ -1040,6 +1048,8 @@ function SaveForm({
   onSaved: () => void;
   disabled?: boolean;
   beforeSave?: () => Promise<void>;
+  /** Saves somewhere other than `profiles` (e.g. the presence tables). Replaces the patch update. */
+  saveWith?: (supa: NonNullable<ReturnType<typeof getSupabaseBrowser>>) => Promise<void>;
   children: React.ReactNode;
 }) {
   const [busy, setBusy] = React.useState(false);
@@ -1053,8 +1063,12 @@ function SaveForm({
       if (beforeSave) await beforeSave();
       const supa = getSupabaseBrowser();
       if (!supa) throw new Error("Not configured");
-      const { error } = await supa.from("profiles").update(patch).eq("id", userId);
-      if (error) throw error;
+      if (saveWith) {
+        await saveWith(supa);
+      } else {
+        const { error } = await supa.from("profiles").update(patch).eq("id", userId);
+        if (error) throw error;
+      }
       setSavedAt(Date.now());
       onSaved();
     } catch (e: any) {

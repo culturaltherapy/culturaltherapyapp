@@ -2,6 +2,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/supabase/types";
+import { PRESENCE_EMBED, flattenPresence } from "@/lib/presence";
 
 export function useProfile(id: string) {
   return useQuery({
@@ -9,8 +10,8 @@ export function useProfile(id: string) {
     queryFn: async () => {
       const supa = getSupabaseBrowser();
       if (!supa) return null;
-      const { data } = await supa.from("profiles").select("*").eq("id", id).single();
-      return data as Profile | null;
+      const { data } = await supa.from("profiles").select(`*, ${PRESENCE_EMBED}`).eq("id", id).single();
+      return flattenPresence(data as any) as Profile | null;
     },
     enabled: !!id
   });

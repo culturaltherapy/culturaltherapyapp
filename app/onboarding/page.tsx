@@ -26,6 +26,7 @@ import { MediaUploader } from "@/components/media/MediaUploader";
 import { MediaGallery } from "@/components/media/MediaGallery";
 import { useProfileMedia } from "@/lib/hooks/useProfileMedia";
 import { useSession } from "@/lib/hooks/useSession";
+import { PRESENCE_EMBED, flattenPresence, saveLivedExperiencePresence } from "@/lib/presence";
 import {
   validateMeaningful,
   validateShortLabel,
@@ -188,13 +189,17 @@ export default function Onboarding() {
     if (s.languagesUnderstood.length > 0) patch.languages_understood = s.languagesUnderstood;
     if (s.country)                patch.country = s.country;
     if (s.shareCity ? s.city : null) patch.city = s.shareCity ? s.city : null;
-    if (s.experienceTags.length > 0) patch.experience_tags = s.experienceTags;
-    if (s.diagnosis)              patch.diagnosis = s.diagnosis;
-    patch.diagnosis_visibility = s.diagnosisVisible ? "tribe" : "private";
 
     if (Object.keys(patch).length > 0) {
       await (supa as any).from("profiles").update(patch).eq("id", userId);
     }
+
+    // Lived-experience presence → its own tables (migration 029)
+    await saveLivedExperiencePresence(supa, userId, {
+      ...(s.experienceTags.length > 0 ? { experienceTags: s.experienceTags } : {}),
+      diagnosis: s.diagnosis || null,
+      diagnosisVisibility: s.diagnosisVisible ? "tribe" : "private",
+    });
 
     // Real name → private table
     if (s.realName.trim()) {
@@ -232,13 +237,13 @@ export default function Onboarding() {
       if (!session) return;
 
       const [profileRes, privRes, promptsRes] = await Promise.all([
-        (supa as any).from("profiles").select("*").eq("id", session.user.id).maybeSingle(),
+        (supa as any).from("profiles").select(`*, ${PRESENCE_EMBED}`).eq("id", session.user.id).maybeSingle(),
         (supa as any).from("profiles_private").select("real_name").eq("user_id", session.user.id).maybeSingle(),
         (supa as any).from("profile_prompts").select("question, answer").eq("user_id", session.user.id),
       ]);
       if (cancelled) return;
 
-      const p = profileRes.data;
+      const p = flattenPresence(profileRes.data);
       if (!p) return;
 
       setS((prev) => ({
@@ -357,14 +362,22 @@ export default function Onboarding() {
             languages_understood: s.languagesUnderstood,
             country: s.country,
             city: s.shareCity ? s.city || null : null,
-            experience_tags: s.experienceTags,
-            diagnosis: s.diagnosis || null,
-            diagnosis_visibility: s.diagnosisVisible ? "tribe" : "private",
-            id_verified: true,       // auto-verified at onboarding completion
             accepts_tribe_requests: true,
             accepts_dms: true,
             onboarding_completed_at: new Date().toISOString(),
           }, { onConflict: "id" });
+
+          if (!profileError) {
+            await saveLivedExperiencePresence(supa, session.user.id, {
+              experienceTags: s.experienceTags,
+              diagnosis: s.diagnosis || null,
+              diagnosisVisibility: s.diagnosisVisible ? "tribe" : "private",
+            }).catch((e: any) => console.error("Presence save error:", e?.message));
+            // id_verified is guarded server-side (migration 028); this RPC
+            // stands in for the ID vendor until one is wired in.
+            const { error: verifyError } = await (supa as any).rpc("mark_id_verified_simulated");
+            if (verifyError) console.error("ID verification error:", verifyError.message);
+          }
 
           if (profileError) {
             console.error("Profile upsert error:", profileError.message);
