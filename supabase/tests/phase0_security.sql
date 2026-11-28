@@ -2,139 +2,137 @@
 --
 -- Checks migrations 028 (privilege guard), 029 (presence split) and
 -- 030 (prompt visibility).
--- Paste into the Supabase SQL editor and run. Everything happens inside a
--- transaction that is rolled back, so no data changes. Results appear as
--- NOTICE lines: every line should start with PASS.
+--
+-- HOW TO READ THE RESULT
+-- Paste the whole file into the Supabase SQL Editor and click Run.
+-- It always finishes with a red "error" box. That is deliberate: raising an
+-- error at the end is what undoes every test change, so no real data is
+-- altered. The box lists 13 lines; every one should start with PASS.
 --
 -- Needs at least two onboarded members who are not moderators or peer
 -- supporters and don't share a Tribe.
 
-begin;
-
--- Pick test users (as the SQL editor's own role, before impersonating)
-select set_config('test.a', (
-  select p.id::text from public.profiles p
+do $$
+declare
+  a uuid;
+  b uuid;
+  n int;
+  n2 int;
+  n3 int;
+  results text := '';
+begin
+  -- Pick test members (still running as the SQL Editor's admin role)
+  select p.id into a from public.profiles p
    where not p.is_moderator and not p.is_peer_supporter and p.onboarding_completed_at is not null
-   order by p.created_at limit 1), true);
+   order by p.created_at limit 1;
 
-select set_config('test.b', (
-  select p.id::text from public.profiles p
+  select p.id into b from public.profiles p
    where not p.is_moderator and p.onboarding_completed_at is not null
-     and p.id::text <> current_setting('test.a')
-     and not public.shares_tribe(p.id, current_setting('test.a')::uuid)
-   order by p.created_at limit 1), true);
+     and p.id <> a and not public.shares_tribe(p.id, a)
+   order by p.created_at limit 1;
 
-do $$ begin
-  if current_setting('test.a', true) is null or current_setting('test.b', true) is null then
-    raise exception 'Not enough suitable members to run the tests';
+  if a is null or b is null then
+    raise exception 'TEST NOT RUN: needs two onboarded members who are not moderators/peer supporters and do not share a Tribe';
   end if;
-end $$;
 
--- ── Act as member A ─────────────────────────────────────────
-set local role authenticated;
-select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.a'), 'role', 'authenticated')::text, true);
+  -- ── Act as member A ───────────────────────────────────────
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
 
-do $$ begin
-  update public.profiles set is_moderator = true where id = auth.uid();
-  raise notice 'FAIL 1: member made themselves a moderator';
-exception when insufficient_privilege then
-  raise notice 'PASS 1: self-granting is_moderator is blocked';
-end $$;
+  begin
+    update public.profiles set is_moderator = true where id = a;
+    results := results || E'\nFAIL 1: a member made themselves a moderator';
+  exception when insufficient_privilege then
+    results := results || E'\nPASS 1: members cannot make themselves moderators';
+  end;
 
-do $$ begin
-  update public.profiles set is_peer_supporter = true where id = auth.uid();
-  raise notice 'FAIL 2: member made themselves a peer supporter';
-exception when insufficient_privilege then
-  raise notice 'PASS 2: self-granting is_peer_supporter is blocked';
-end $$;
+  begin
+    update public.profiles set is_peer_supporter = true where id = a;
+    results := results || E'\nFAIL 2: a member made themselves a peer supporter';
+  exception when insufficient_privilege then
+    results := results || E'\nPASS 2: members cannot make themselves peer supporters';
+  end;
 
-do $$ begin
-  update public.profiles set id_verified = not id_verified where id = auth.uid();
-  raise notice 'FAIL 3: member changed id_verified';
-exception when insufficient_privilege then
-  raise notice 'PASS 3: changing id_verified is blocked';
-end $$;
+  begin
+    update public.profiles set id_verified = not id_verified where id = a;
+    results := results || E'\nFAIL 3: a member changed their own ID verification';
+  exception when insufficient_privilege then
+    results := results || E'\nPASS 3: members cannot change their own ID verification';
+  end;
 
-do $$ begin
-  update public.profiles set accepts_calls = false where id = auth.uid();
-  update public.profiles set accepts_calls = true where id = auth.uid();
-  raise notice 'FAIL 4: non-supporter switched on calls';
-exception when insufficient_privilege then
-  raise notice 'PASS 4: only supporters/moderators can accept calls';
-end $$;
+  begin
+    update public.profiles set accepts_calls = false where id = a;
+    update public.profiles set accepts_calls = true where id = a;
+    results := results || E'\nFAIL 4: a non-supporter switched on calls';
+  exception when insufficient_privilege then
+    results := results || E'\nPASS 4: only peer supporters and moderators can accept calls';
+  end;
 
-do $$ begin
-  update public.profiles set bio = coalesce(bio, '') where id = auth.uid();
-  raise notice 'PASS 5: ordinary profile edits still work';
-exception when others then
-  raise notice 'FAIL 5: ordinary profile edit rejected: %', sqlerrm;
-end $$;
+  begin
+    update public.profiles set bio = coalesce(bio, '') where id = a;
+    results := results || E'\nPASS 5: ordinary profile edits still work';
+  exception when others then
+    results := results || E'\nFAIL 5: an ordinary profile edit was rejected: ' || sqlerrm;
+  end;
 
--- Old-client write is redirected into the presence tables
-update public.profiles
-   set experience_tags = array['__test_tag'], diagnosis = '__test_dx', diagnosis_visibility = 'private'
- where id = auth.uid();
+  -- An older app version writing tags/diagnosis to profiles gets redirected
+  update public.profiles
+     set experience_tags = array['__test_tag'], diagnosis = '__test_dx', diagnosis_visibility = 'private'
+   where id = a;
 
-do $$ declare n int; begin
   select count(*) into n from public.profiles
-   where id = auth.uid() and (cardinality(experience_tags) > 0 or diagnosis is not null);
-  if n = 0 then raise notice 'PASS 6: profiles no longer stores tags/diagnosis';
-  else raise notice 'FAIL 6: tags/diagnosis still stored on profiles'; end if;
+   where id = a and (cardinality(experience_tags) > 0 or diagnosis is not null);
+  results := results || case when n = 0
+    then E'\nPASS 6: profiles no longer stores tags or diagnosis'
+    else E'\nFAIL 6: tags or diagnosis still stored on profiles' end;
 
   select count(*) into n from public.presence_lived_experience
-   where user_id = auth.uid() and '__test_tag' = any(experience_tags);
-  if n = 1 then raise notice 'PASS 7: tags redirected to presence_lived_experience';
-  else raise notice 'FAIL 7: tags not redirected'; end if;
-end $$;
+   where user_id = a and '__test_tag' = any(experience_tags);
+  results := results || case when n = 1
+    then E'\nPASS 7: tags are saved to the new presence table'
+    else E'\nFAIL 7: tags were not moved to the presence table' end;
 
--- ── Act as member B ─────────────────────────────────────────
-select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.b'), 'role', 'authenticated')::text, true);
+  insert into public.profile_prompts (user_id, prompt_id, question, answer, visibility) values
+    (a, '__t_public',  '__test light',  'test answer', 'public'),
+    (a, '__t_tribe',   '__test medium', 'test answer', 'tribe'),
+    (a, '__t_private', '__test heavy',  'test answer', 'private');
 
-do $$ declare n int; begin
-  select count(*) into n from public.lived_experience_diagnosis
-   where user_id = current_setting('test.a')::uuid;
-  if n = 0 then raise notice 'PASS 8: private diagnosis hidden from another member';
-  else raise notice 'FAIL 8: private diagnosis visible to another member'; end if;
+  -- ── Act as member B ───────────────────────────────────────
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
 
-  select count(*) into n from public.presence_lived_experience
-   where user_id = current_setting('test.a')::uuid;
-  if n = 1 then raise notice 'PASS 9: experience tags still visible to members';
-  else raise notice 'FAIL 9: experience tags not visible'; end if;
-end $$;
+  select count(*) into n from public.lived_experience_diagnosis where user_id = a;
+  results := results || case when n = 0
+    then E'\nPASS 8: a private diagnosis is hidden from other members'
+    else E'\nFAIL 8: a private diagnosis is visible to another member' end;
 
--- ── Act as member A again: Tribe-only diagnosis ─────────────
-select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.a'), 'role', 'authenticated')::text, true);
-update public.lived_experience_diagnosis set diagnosis_visibility = 'tribe' where user_id = auth.uid();
+  select count(*) into n from public.presence_lived_experience where user_id = a;
+  results := results || case when n = 1
+    then E'\nPASS 9: experience tags are still visible to members'
+    else E'\nFAIL 9: experience tags are not visible to members' end;
 
-select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.b'), 'role', 'authenticated')::text, true);
-do $$ declare n int; begin
-  select count(*) into n from public.lived_experience_diagnosis
-   where user_id = current_setting('test.a')::uuid;
-  if n = 0 then raise notice 'PASS 10: Tribe-only diagnosis hidden from a non-Tribe-mate';
-  else raise notice 'FAIL 10: Tribe-only diagnosis visible to a non-Tribe-mate'; end if;
-end $$;
-
--- ── Prompt visibility (030) ─────────────────────────────────
-select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.a'), 'role', 'authenticated')::text, true);
-insert into public.profile_prompts (user_id, prompt_id, question, answer, visibility) values
-  (auth.uid(), '__t_public',  '__test light',  'test answer', 'public'),
-  (auth.uid(), '__t_tribe',   '__test medium', 'test answer', 'tribe'),
-  (auth.uid(), '__t_private', '__test heavy',  'test answer', 'private');
-
-select set_config('request.jwt.claims', json_build_object('sub', current_setting('test.b'), 'role', 'authenticated')::text, true);
-do $$ declare n_pub int; n_tribe int; n_priv int; begin
   select count(*) filter (where prompt_id = '__t_public'),
          count(*) filter (where prompt_id = '__t_tribe'),
          count(*) filter (where prompt_id = '__t_private')
-    into n_pub, n_tribe, n_priv
-    from public.profile_prompts
-   where user_id = current_setting('test.a')::uuid;
-  if n_pub = 1 then raise notice 'PASS 11: public prompt visible to members';
-  else raise notice 'FAIL 11: public prompt not visible'; end if;
-  if n_tribe = 0 then raise notice 'PASS 12: Tribe-only prompt hidden from a non-Tribe-mate';
-  else raise notice 'FAIL 12: Tribe-only prompt visible to a non-Tribe-mate'; end if;
-  if n_priv = 0 then raise notice 'PASS 13: private prompt hidden from other members';
-  else raise notice 'FAIL 13: private prompt visible to another member'; end if;
-end $$;
+    into n, n2, n3
+    from public.profile_prompts where user_id = a;
+  results := results
+    || case when n = 1  then E'\nPASS 10: public prompts are visible to members'
+                        else E'\nFAIL 10: a public prompt is not visible' end
+    || case when n2 = 0 then E'\nPASS 11: Tribe-only prompts are hidden from non-Tribe-mates'
+                        else E'\nFAIL 11: a Tribe-only prompt is visible to a non-Tribe-mate' end
+    || case when n3 = 0 then E'\nPASS 12: private prompts are hidden from other members'
+                        else E'\nFAIL 12: a private prompt is visible to another member' end;
 
-rollback;
+  -- ── A switches the diagnosis to Tribe-only; B is still not a Tribe-mate ──
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  update public.lived_experience_diagnosis set diagnosis_visibility = 'tribe' where user_id = a;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.lived_experience_diagnosis where user_id = a;
+  results := results || case when n = 0
+    then E'\nPASS 13: a Tribe-only diagnosis is hidden from non-Tribe-mates'
+    else E'\nFAIL 13: a Tribe-only diagnosis is visible to a non-Tribe-mate' end;
+
+  -- Undo everything by ending with an error that carries the results
+  raise exception 'TEST RESULTS (all test changes have been undone):%', results;
+end $$;
