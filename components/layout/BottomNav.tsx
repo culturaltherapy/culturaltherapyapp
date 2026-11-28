@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
 import { useIsModerator } from "@/lib/hooks/useIsModerator";
+import { useActiveNetwork, NETWORK_HOME } from "@/lib/networks";
 
 type Item = { href: string; label: string; icon: IconName };
 
@@ -20,17 +21,19 @@ const baseItems: Item[] = [
 export function BottomNav() {
   const pathname = usePathname();
   const isModerator = useIsModerator();
+  const { network } = useActiveNetwork();
 
+  const networkItems = baseItems.map((it) => it.href === "/home" ? { ...it, href: NETWORK_HOME[network] } : it);
   const items: Item[] = isModerator
-    ? [...baseItems, { href: "/admin/moderation", label: "Mod", icon: "shield" }]
-    : baseItems;
+    ? [...networkItems, { href: "/admin/moderation", label: "Mod", icon: "shield" }]
+    : networkItems;
 
   return (
     <nav
       className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-line bg-parchment/95 backdrop-blur"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <ul className={cn("grid", isModerator ? "grid-cols-7" : "grid-cols-6")}>
+      <ul className="grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((it) => {
           const active = pathname?.startsWith(it.href);
           return (

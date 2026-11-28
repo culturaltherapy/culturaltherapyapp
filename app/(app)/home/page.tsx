@@ -18,13 +18,22 @@ import { Ubuntu, Sankofa, Pyramid } from "@/components/motifs/Motifs";
 import { Icon } from "@/components/ui/Icon";
 import { useIsModerator } from "@/lib/hooks/useIsModerator";
 import { useModerationQueue } from "@/lib/hooks/useModerationQueue";
+import { useMyNetworks } from "@/lib/networks";
 
 export default function HomePage() {
   const router = useRouter();
   const { profile, loading } = useSession();
   const { data: networkProfiles = [] } = useProfiles("");
   const { data: myTribes = [] } = useMyTribes();
-  const { data: rooms = [] } = useDiscussionRooms();
+  const { data: rooms = [] } = useDiscussionRooms("lived_experience");
+  const { data: myNetworks } = useMyNetworks();
+
+  // This home is the lived-experience network's. Carers-only members go to theirs.
+  React.useEffect(() => {
+    if (myNetworks && myNetworks.length > 0 && !myNetworks.includes("lived_experience")) {
+      router.replace("/carers/home");
+    }
+  }, [myNetworks, router]);
 
   // Onboarding gate: if signed in but onboarding wasn't explicitly completed,
   // send back to /onboarding. Checks the explicit timestamp rather than alias

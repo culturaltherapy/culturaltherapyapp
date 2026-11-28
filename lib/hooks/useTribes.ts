@@ -2,6 +2,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { tribes as mockTribes } from "@/lib/mock-data";
+import { spaceInNetwork, type NetworkKind } from "@/lib/networks";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Reads
@@ -102,9 +103,9 @@ export function useVillageThreads(tribeId: string) {
 }
 
 /** Public-ish list of tribes the user is not in — for the "Discover" section. */
-export function useDiscoverTribes() {
+export function useDiscoverTribes(network?: NetworkKind) {
   return useQuery({
-    queryKey: ["tribes", "discover"],
+    queryKey: ["tribes", "discover", network ?? "all"],
     queryFn: async () => {
       const supa = getSupabaseBrowser();
       if (!supa) return [];
@@ -130,7 +131,7 @@ export function useDiscoverTribes() {
         console.error("useDiscoverTribes error:", error.message);
         return [];
       }
-      return data ?? [];
+      return (data ?? []).filter((t: any) => !network || spaceInNetwork(t.networks, network));
     }
   });
 }
@@ -221,8 +222,8 @@ export function useSharesTribeWith(otherUserId: string | null | undefined) {
 export function useCreateTribe() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, blurb, color, motif }: {
-      name: string; blurb?: string; color?: string; motif?: string;
+    mutationFn: async ({ name, blurb, color, motif, network }: {
+      name: string; blurb?: string; color?: string; motif?: string; network?: NetworkKind;
     }) => {
       const supa = getSupabaseBrowser();
       if (!supa) throw new Error("Not configured");
@@ -231,6 +232,8 @@ export function useCreateTribe() {
         p_blurb: blurb ?? null,
         p_color: color ?? "#2f4a32",
         p_motif: motif ?? "Ubuntu",
+        // Only sent for carers Tribes, so the call also works before migration 033.
+        ...(network && network !== "lived_experience" ? { p_network: network } : {}),
       });
       if (error) throw error;
       return data as string; // new tribe id

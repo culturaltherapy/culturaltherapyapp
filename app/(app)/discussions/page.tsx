@@ -8,9 +8,11 @@ import { Funtunfunefu } from "@/components/motifs/Motifs";
 import { Avatar } from "@/components/ui/Avatar";
 import { NewThreadModal } from "@/components/discussions/NewThreadModal";
 import { timeAgo } from "@/lib/utils";
+import { useActiveNetwork } from "@/lib/networks";
 
 export default function DiscussionsPage() {
-  const { data: rooms = [], isLoading: roomsLoading } = useDiscussionRooms();
+  const { network } = useActiveNetwork();
+  const { data: rooms = [], isLoading: roomsLoading } = useDiscussionRooms(network);
   const [activeRoomId, setActiveRoomId] = React.useState<string | null>(null);
   const [showNewThread, setShowNewThread] = React.useState(false);
 

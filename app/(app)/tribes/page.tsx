@@ -15,11 +15,13 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Motif } from "@/components/motifs/Motifs";
 import { CreateTribeModal } from "@/components/tribes/CreateTribeModal";
+import { useActiveNetwork } from "@/lib/networks";
 
 export default function TribesPage() {
   const { userId } = useSession();
   const { data: tribes = [], isLoading } = useMyTribes();
-  const { data: discover = [] } = useDiscoverTribes();
+  const { network } = useActiveNetwork();
+  const { data: discover = [] } = useDiscoverTribes(network);
   const { data: requests = [] } = usePendingTribeRequests();
   const accept = useAcceptTribeRequest();
   const decline = useDeclineTribeRequest();

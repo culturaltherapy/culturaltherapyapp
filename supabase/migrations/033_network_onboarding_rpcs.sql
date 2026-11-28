@@ -130,3 +130,45 @@ $$;
 
 revoke all on function public.leave_network(public.network_kind) from public;
 grant execute on function public.leave_network(public.network_kind) to authenticated;
+
+-- ─────────────────────────────────────────────────────────────
+-- create_tribe gains a network (replaces the 005 version; callers that don't
+-- pass one still get a lived-experience Tribe). The tribes_network_check
+-- trigger (032) rejects networks the caller doesn't belong to.
+-- ─────────────────────────────────────────────────────────────
+drop function if exists public.create_tribe(text, text, text, text);
+
+create or replace function public.create_tribe(
+  p_name    text,
+  p_blurb   text default null,
+  p_color   text default '#2f4a32',
+  p_motif   text default 'ubuntu',
+  p_network public.network_kind default 'lived_experience'
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tribe_id uuid;
+  v_caller uuid := auth.uid();
+begin
+  if v_caller is null then raise exception 'Not signed in'; end if;
+  if p_name is null or length(trim(p_name)) = 0 then
+    raise exception 'Tribe name is required';
+  end if;
+
+  insert into public.tribes (name, blurb, color, motif, owner_id, networks)
+  values (trim(p_name), nullif(trim(p_blurb), ''), p_color, p_motif, v_caller, array[p_network])
+  returning id into v_tribe_id;
+
+  insert into public.tribe_members (tribe_id, user_id, role)
+  values (v_tribe_id, v_caller, 'owner');
+
+  return v_tribe_id;
+end;
+$$;
+
+revoke all on function public.create_tribe(text, text, text, text, public.network_kind) from public;
+grant execute on function public.create_tribe(text, text, text, text, public.network_kind) to authenticated;

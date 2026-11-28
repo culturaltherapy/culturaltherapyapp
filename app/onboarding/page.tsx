@@ -33,6 +33,18 @@ import {
   getPromptValidationRule,
   defaultPromptVisibility,
 } from "@/lib/validation";
+import { useAppFlag } from "@/lib/hooks/useAppFlag";
+import { carerPromptLibrary, carerCodeOfConduct, LE_COC_VERSION, CARER_COC_VERSION } from "@/lib/carers/content";
+import {
+  stepsFor, includesLivedExperience, includesCarers, LEGACY_STEP_IDS,
+  type JoiningAs, type StepId,
+} from "./flow";
+import {
+  StepJoiningAs, StepCarerAge, StepCarerContext, StepCarerTags, StepCarerPrompts, StepPresence,
+  EMPTY_CARER, EMPTY_OPTINS, ageFromBirthYear, carerPromptsAnswered,
+  type CarerDraft, type OptIns,
+} from "./carer-steps";
+import { StepHeader } from "./ui";
 
 type State = {
   realName: string;
@@ -54,29 +66,19 @@ type State = {
   idStatus: "idle" | "verifying" | "verified";
   cocVisited: Record<string, boolean>;
   cocAccepted: boolean;
+  joiningAs: JoiningAs;
+  carer: CarerDraft;
+  optIns: OptIns;
 };
 
-// Step map:
-// 0  Create account (email/password or Google — skipped if already signed in)
-// 1  Welcome
-// 2  Identity (alias / pronouns)
-// 3  Roots (descent / languages)
-// 4  Location
-// 5  Experience tags
-// 6  Diagnosis (optional)
-// 7  Prompts
-// 8  Avatar
-// 9  ID Verification (simulated placeholder — real vendor wired later)
-// 10 Code of Conduct
-// 11 Done
-// Step 11 (the celebration "you're in" screen) was removed — finish now
-// routes users straight to /profile so they see what others see.
-const TOTAL = 10;
+// Steps depend on who someone is joining as (lived experience, carer or
+// both) — see ./flow.ts. "account" handles sign-up (skipped if signed in).
+// Finishing routes straight to the member's profile or carers home.
 
 export default function Onboarding() {
   const router = useRouter();
-  // Step 0 = account creation gate; 1–11 = profile steps
-  const [step, setStep] = React.useState(0);
+  // Current step, by name. Index and totals come from the path's step list.
+  const [stepId, setStepId] = React.useState<StepId>("account");
   const [saving, setSaving] = React.useState(false);
   const [saveErr, setSaveErr] = React.useState<string | null>(null);
   // Detected session email for step 0 "already signed in" variant
@@ -102,7 +104,19 @@ export default function Onboarding() {
     idStatus: "idle",
     cocVisited: {},
     cocAccepted: false,
+    joiningAs: "le",
+    carer: EMPTY_CARER,
+    optIns: EMPTY_OPTINS,
   });
+
+  const { data: carersEnabled = false } = useAppFlag("carers_network_enabled");
+  const steps = stepsFor(s.joiningAs, carersEnabled);
+  const foundIndex = steps.indexOf(stepId);
+  const stepIndex = foundIndex >= 0 ? foundIndex : 1;   // unknown step (e.g. path changed) → welcome
+  const TOTAL = steps.length - 1;                       // "account" isn't counted
+  const current: StepId = steps[stepIndex];
+  function patchCarer(p: Partial<CarerDraft>) { setS((prev) => ({ ...prev, carer: { ...prev.carer, ...p } })); }
+  function patchOptIns(p: Partial<OptIns>) { setS((prev) => ({ ...prev, optIns: { ...prev.optIns, ...p } })); }
 
   function patch(p: Partial<State>) {
     setS((prev) => ({ ...prev, ...p }));
@@ -113,7 +127,8 @@ export default function Onboarding() {
   // refresh doesn't lose what the user already entered
   // ─────────────────────────────────────────────────────────────
   const STORAGE_KEY = "ct_onboarding_state_v1";
-  const STEP_KEY = "ct_onboarding_step_v1";
+  const STEP_KEY = "ct_onboarding_step_v2";        // step id, e.g. "prompts"
+  const LEGACY_STEP_KEY = "ct_onboarding_step_v1"; // step number from before paths
   const restoredRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -122,12 +137,21 @@ export default function Onboarding() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const saved = JSON.parse(raw);
-        setS((prev) => ({ ...prev, ...saved }));
+        setS((prev) => ({
+          ...prev,
+          ...saved,
+          joiningAs: saved.joiningAs ?? "le",
+          carer: { ...EMPTY_CARER, ...(saved.carer ?? {}) },
+          optIns: { ...EMPTY_OPTINS, ...(saved.optIns ?? {}) },
+        }));
       }
       const savedStep = localStorage.getItem(STEP_KEY);
-      if (savedStep) {
-        const n = parseInt(savedStep, 10);
-        if (Number.isFinite(n) && n >= 1 && n <= 10) setStep(n);
+      const legacyStep = localStorage.getItem(LEGACY_STEP_KEY);
+      if (savedStep && savedStep !== "account") {
+        setStepId(savedStep as StepId);
+      } else if (legacyStep) {
+        const n = parseInt(legacyStep, 10);
+        if (Number.isFinite(n) && n >= 1 && n < LEGACY_STEP_IDS.length) setStepId(LEGACY_STEP_IDS[n]);
       }
     } catch {}
     restoredRef.current = true;
@@ -144,8 +168,8 @@ export default function Onboarding() {
   // Save step too
   React.useEffect(() => {
     if (!restoredRef.current) return;
-    try { localStorage.setItem(STEP_KEY, String(step)); } catch {}
-  }, [step]);
+    try { localStorage.setItem(STEP_KEY, stepId); } catch {}
+  }, [stepId]);
 
   // Check auth state — always show step 0, but adapt its content
   React.useEffect(() => {
@@ -161,9 +185,9 @@ export default function Onboarding() {
     // Save what we've got so far to the DB before advancing — so an abandoned
     // onboarding doesn't lose data even across browsers/devices
     savePartial().catch(() => { /* non-fatal — localStorage still has it */ });
-    setStep((n) => Math.min(TOTAL, n + 1));
+    setStepId(steps[Math.min(TOTAL, stepIndex + 1)]);
   }
-  function prev() { setStep((n) => Math.max(1, n - 1)); }
+  function prev() { setStepId(steps[Math.max(1, stepIndex - 1)]); }
 
   // Write the slice of profile data that's been filled in so far. Idempotent;
   // safe to call on every step. onboarding_completed_at stays null until finish().
@@ -196,11 +220,13 @@ export default function Onboarding() {
     }
 
     // Lived-experience presence → its own tables (migration 029)
-    await saveLivedExperiencePresence(supa, userId, {
-      ...(s.experienceTags.length > 0 ? { experienceTags: s.experienceTags } : {}),
-      diagnosis: s.diagnosis || null,
-      diagnosisVisibility: s.diagnosisVisible ? "tribe" : "private",
-    });
+    if (includesLivedExperience(s.joiningAs)) {
+      await saveLivedExperiencePresence(supa, userId, {
+        ...(s.experienceTags.length > 0 ? { experienceTags: s.experienceTags } : {}),
+        diagnosis: s.diagnosis || null,
+        diagnosisVisibility: s.diagnosisVisible ? "tribe" : "private",
+      });
+    }
 
     // Real name → private table
     if (s.realName.trim()) {
@@ -212,8 +238,9 @@ export default function Onboarding() {
 
     // Prompts — only when we have at least one filled, replace the set
     const filledPrompts = s.prompts.filter((p) => p.answer.trim());
-    if (filledPrompts.length > 0) {
-      await (supa as any).from("profile_prompts").delete().eq("user_id", userId);
+    if (filledPrompts.length > 0 && includesLivedExperience(s.joiningAs)) {
+      await (supa as any).from("profile_prompts").delete()
+        .eq("user_id", userId).eq("network", "lived_experience");
       await (supa as any).from("profile_prompts").insert(
         filledPrompts.map((p, i) => ({
           user_id: userId,
@@ -240,7 +267,7 @@ export default function Onboarding() {
       const [profileRes, privRes, promptsRes] = await Promise.all([
         (supa as any).from("profiles").select(`*, ${PRESENCE_EMBED}`).eq("id", session.user.id).maybeSingle(),
         (supa as any).from("profiles_private").select("real_name").eq("user_id", session.user.id).maybeSingle(),
-        (supa as any).from("profile_prompts").select("question, answer").eq("user_id", session.user.id),
+        (supa as any).from("profile_prompts").select("question, answer").eq("user_id", session.user.id).eq("network", "lived_experience"),
       ]);
       if (cancelled) return;
 
@@ -269,16 +296,21 @@ export default function Onboarding() {
   }, [authChecked]);
 
   const canContinue = React.useMemo(() => {
-    switch (step) {
-      case 0:  return false; // step 0 navigates itself on auth success
-      case 1:  return true;
-      case 2:  return (
+    switch (current) {
+      case "account":   return false; // the account step moves on by itself after sign-up
+      case "welcome":   return true;
+      case "joiningAs": return true;
+      case "identity":  return (
         validateShortLabel(s.realName, { min: 2, max: 80, label: "Real name" }).ok
         && validateShortLabel(s.alias, { min: 2, max: 24, label: "Username" }).ok
         && validateMeaningful(s.bio, { minChars: 30, minWords: 8, label: "Bio" }).ok
       );
-      case 3:  return s.descent.length > 0;
-      case 4:  {
+      case "carerAge": {
+        const age = ageFromBirthYear(s.birthYear);
+        return age !== null && age >= 18 && s.carer.ageAttested;
+      }
+      case "roots":     return s.descent.length > 0;
+      case "location":  {
         if (!s.country.trim()) return false;
         if (!s.city) return true;
         if (s.country === "Other / prefer not to say") return true;
@@ -286,18 +318,22 @@ export default function Onboarding() {
         if (cities.length === 0) return true; // no curated list — allow anything
         return cities.includes(s.city);
       }
-      case 5:  return s.experienceTags.length >= 1;
-      case 6:  return true;
-      case 7:  return s.prompts.filter((p) => {
+      case "experience": return s.experienceTags.length >= 1;
+      case "diagnosis":  return true;
+      case "prompts":    return s.prompts.filter((p) => {
         const rule = getPromptValidationRule(p.question, promptLibrary);
         return validateMeaningful(p.answer, rule).ok;
       }).length >= 3;
-      case 8:  return true;
-      case 9:  return s.idStatus === "verified";
-      case 10: return s.cocAccepted;
-      default: return false;
+      case "carerContext": return !!s.carer.status && !!s.carer.relationship;
+      case "carerTags":    return true;
+      case "carerPrompts": return carerPromptsAnswered(s.carer.prompts) >= 2;
+      case "presence":     return true;
+      case "avatar":       return true;
+      case "id":           return s.idStatus === "verified";
+      case "coc":          return s.cocAccepted;
+      default:             return false;
     }
-  }, [step, s]);
+  }, [current, s]);
 
   async function finish() {
     setSaving(true);
@@ -365,19 +401,66 @@ export default function Onboarding() {
             city: s.shareCity ? s.city || null : null,
             accepts_tribe_requests: true,
             accepts_dms: true,
-            onboarding_completed_at: new Date().toISOString(),
+            // Lived-experience paths finish here (031 then adds the membership);
+            // carer-only onboarding is completed by complete_network_onboarding.
+            ...(includesLivedExperience(s.joiningAs) ? { onboarding_completed_at: new Date().toISOString() } : {}),
           }, { onConflict: "id" });
 
-          if (!profileError) {
+          if (!profileError && includesLivedExperience(s.joiningAs)) {
             await saveLivedExperiencePresence(supa, session.user.id, {
               experienceTags: s.experienceTags,
               diagnosis: s.diagnosis || null,
               diagnosisVisibility: s.diagnosisVisible ? "tribe" : "private",
             }).catch((e: any) => console.error("Presence save error:", e?.message));
+          }
+
+          if (!profileError) {
             // id_verified is guarded server-side (migration 028); this RPC
             // stands in for the ID vendor until one is wired in.
             const { error: verifyError } = await (supa as any).rpc("mark_id_verified_simulated");
             if (verifyError) console.error("ID verification error:", verifyError.message);
+
+            const visited = (ids: string[]) => ids.filter((id) => s.cocVisited[id]);
+            const optins = {
+              discoverable_cross_network: s.optIns.crossDiscovery,
+              bridge_opt_in: s.optIns.bridges,
+              reveal_membership_to_other_network: s.optIns.revealMembership,
+            };
+
+            if (includesLivedExperience(s.joiningAs)) {
+              const { error } = await (supa as any).rpc("complete_network_onboarding", {
+                p_network: "lived_experience",
+                p_coc_version: LE_COC_VERSION,
+                p_clauses: visited(codeOfConduct.map((c) => c.id)),
+                p_presence: {},
+                p_optins: optins,
+              });
+              // Non-fatal: the membership already exists via the profile update.
+              if (error) console.error("Lived experience onboarding RPC error:", error.message);
+            }
+
+            if (includesCarers(s.joiningAs)) {
+              const { error } = await (supa as any).rpc("complete_network_onboarding", {
+                p_network: "carers",
+                p_coc_version: CARER_COC_VERSION,
+                p_clauses: visited([...codeOfConduct, ...carerCodeOfConduct].map((c) => c.id)),
+                p_presence: {
+                  caring_status: s.carer.status,
+                  relationship: s.carer.relationship,
+                  caring_duration: s.carer.duration,
+                  carer_tags: s.carer.tags,
+                  tags_visibility: "public",
+                  age_attested: s.carer.ageAttested,
+                },
+                p_optins: optins,
+              });
+              if (error) {
+                console.error("Carers onboarding RPC error:", error.message);
+                setSaveErr(`We couldn't finish joining the carers network: ${error.message}`);
+                setSaving(false);
+                return;
+              }
+            }
           }
 
           if (profileError) {
@@ -397,10 +480,13 @@ export default function Onboarding() {
           const filledPrompts = s.prompts.filter((p) =>
             validateMeaningful(p.answer, { minChars: 8, minWords: 2 }).ok
           );
-          await supa.from("profile_prompts")
-            .delete()
-            .eq("user_id", session.user.id);
-          if (filledPrompts.length > 0) {
+          if (includesLivedExperience(s.joiningAs)) {
+            await (supa as any).from("profile_prompts")
+              .delete()
+              .eq("user_id", session.user.id)
+              .eq("network", "lived_experience");
+          }
+          if (filledPrompts.length > 0 && includesLivedExperience(s.joiningAs)) {
             await supa.from("profile_prompts").insert(
               filledPrompts.map((p, i) => ({
                 user_id: session.user.id,
@@ -412,14 +498,37 @@ export default function Onboarding() {
             );
           }
 
+          if (includesCarers(s.joiningAs)) {
+            const carerPrompts = s.carer.prompts.filter((p) =>
+              validateMeaningful(p.answer, getPromptValidationRule(p.question, carerPromptLibrary)).ok
+            );
+            await (supa as any).from("profile_prompts")
+              .delete()
+              .eq("user_id", session.user.id)
+              .eq("network", "carers");
+            if (carerPrompts.length > 0) {
+              await (supa as any).from("profile_prompts").insert(
+                carerPrompts.map((p, i) => ({
+                  user_id: session.user.id,
+                  prompt_id: `carer_${i}`,
+                  question: p.question,
+                  answer: p.answer.trim(),
+                  visibility: defaultPromptVisibility(p.question, carerPromptLibrary),
+                  network: "carers",
+                }))
+              );
+            }
+          }
+
           setSaving(false);
           // Clear restored state — onboarding is complete
           try {
             localStorage.removeItem(STORAGE_KEY);
             localStorage.removeItem(STEP_KEY);
+            localStorage.removeItem(LEGACY_STEP_KEY);
             localStorage.removeItem("ct_pending_profile");
           } catch {}
-          router.push("/profile");
+          router.push(s.joiningAs === "carer" ? "/carers/home" : "/profile");
           return;
         }
       }
@@ -444,9 +553,9 @@ export default function Onboarding() {
         <div className="mx-auto max-w-2xl px-4 sm:px-6 py-4 flex items-center justify-between">
           <Link href="/"><Logo size={26} withWordmark={false} /></Link>
           <div className="text-xs text-ink3 font-mono">
-            {step === 0 ? "Create account" : `Step ${step} of ${TOTAL}`}
+            {stepIndex === 0 ? "Create account" : `Step ${stepIndex} of ${TOTAL}`}
           </div>
-          {step === 0
+          {stepIndex === 0
             ? <Link href="/signin" className="text-sm text-ink3 hover:text-ink">Sign in instead</Link>
             : <div className="w-20" />
           }
@@ -454,32 +563,51 @@ export default function Onboarding() {
         <div className="h-1 w-full bg-line">
           <div
             className="h-1 bg-terracotta transition-all duration-300"
-            style={{ width: step === 0 ? "0%" : `${(step / TOTAL) * 100}%` }}
+            style={{ width: stepIndex === 0 ? "0%" : `${(stepIndex / TOTAL) * 100}%` }}
           />
         </div>
       </header>
 
       <main className="flex-1 px-4 sm:px-6 py-8 sm:py-12">
         <div className="mx-auto max-w-2xl">
-          {step === 0  && (
+          {current === "account" && (
             authChecked
-              ? <StepCreateAccount onSuccess={() => setStep(1)} existingEmail={sessionEmail} />
+              ? <StepCreateAccount onSuccess={() => setStepId("welcome")} existingEmail={sessionEmail} />
               : <div className="flex justify-center py-20"><div className="h-6 w-6 rounded-full border-2 border-terracotta border-t-transparent animate-spin" /></div>
           )}
-          {step === 1  && <StepWelcome />}
-          {step === 2  && <StepIdentity s={s} patch={patch} />}
-          {step === 3  && <StepRoots s={s} patch={patch} />}
-          {step === 4  && <StepLocation s={s} patch={patch} />}
-          {step === 5  && <StepExperience s={s} patch={patch} />}
-          {step === 6  && <StepDiagnosis s={s} patch={patch} />}
-          {step === 7  && <StepPrompts s={s} patch={patch} />}
-          {step === 8  && <StepAvatar s={s} patch={patch} />}
-          {step === 9  && <StepID s={s} patch={patch} />}
-          {step === 10 && <StepCoC s={s} patch={patch} />}
+          {current === "welcome"      && <StepWelcome />}
+          {current === "joiningAs"    && <StepJoiningAs value={s.joiningAs} onChange={(v) => patch({ joiningAs: v })} />}
+          {current === "identity"     && <StepIdentity s={s} patch={patch} />}
+          {current === "carerAge"     && (
+            <StepCarerAge
+              birthYear={s.birthYear}
+              onBirthYear={(v) => patch({ birthYear: v })}
+              carer={s.carer}
+              patchCarer={patchCarer}
+            />
+          )}
+          {current === "roots"        && <StepRoots s={s} patch={patch} />}
+          {current === "location"     && <StepLocation s={s} patch={patch} />}
+          {current === "experience"   && <StepExperience s={s} patch={patch} />}
+          {current === "diagnosis"    && <StepDiagnosis s={s} patch={patch} />}
+          {current === "prompts"      && <StepPrompts s={s} patch={patch} />}
+          {current === "carerContext" && <StepCarerContext carer={s.carer} patchCarer={patchCarer} />}
+          {current === "carerTags"    && <StepCarerTags carer={s.carer} patchCarer={patchCarer} />}
+          {current === "carerPrompts" && <StepCarerPrompts carer={s.carer} patchCarer={patchCarer} />}
+          {current === "presence"     && <StepPresence optIns={s.optIns} patchOptIns={patchOptIns} />}
+          {current === "avatar"       && <StepAvatar s={s} patch={patch} />}
+          {current === "id"           && <StepID s={s} patch={patch} />}
+          {current === "coc"          && (
+            <StepCoC
+              s={s}
+              patch={patch}
+              clauses={includesCarers(s.joiningAs) ? [...codeOfConduct, ...carerCodeOfConduct] : codeOfConduct}
+            />
+          )}
         </div>
       </main>
 
-      {step > 0 && (
+      {stepIndex > 0 && (
         <footer
           className="border-t border-line bg-parchment/95 sticky bottom-0"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -487,12 +615,12 @@ export default function Onboarding() {
           <div className="mx-auto max-w-2xl px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
             <button
               onClick={prev}
-              disabled={step === 1}
+              disabled={stepIndex === 1}
               className="text-sm text-ink2 disabled:text-ink3 inline-flex items-center gap-1"
             >
               <Icon name="arrowLeft" size={14} /> Back
             </button>
-            {step < TOTAL ? (
+            {stepIndex < TOTAL ? (
               <Button onClick={next} disabled={!canContinue} size="md">
                 Continue <Icon name="arrow" size={14} />
               </Button>
@@ -510,15 +638,6 @@ export default function Onboarding() {
 
 // ── Step components ────────────────────────────────────────────────────────────
 
-function StepHeader({ kicker, title, body }: { kicker: string; title: string; body?: string }) {
-  return (
-    <div className="mb-6">
-      <p className="eyebrow">{kicker}</p>
-      <h1 className="font-display text-3xl sm:text-4xl mt-2 leading-tight">{title}</h1>
-      {body && <p className="text-ink2 mt-2 max-w-prose">{body}</p>}
-    </div>
-  );
-}
 
 function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void; existingEmail: string | null }) {
   // All hooks must come before any conditional return
@@ -727,7 +846,7 @@ function StepIdentity({ s, patch }: { s: State; patch: (p: Partial<State>) => vo
   return (
     <div>
       <StepHeader
-        kicker="Step 2 · Identity"
+        kicker="Identity"
         title="Who are you, really?"
         body="Your real name is for our records only — it's never shown publicly. Your username is what other members see."
       />
@@ -797,7 +916,7 @@ function StepRoots({ s, patch }: { s: State; patch: (p: Partial<State>) => void 
     <div>
       <div className="text-forest mb-3"><Ubuntu size={48} /></div>
       <StepHeader
-        kicker="Step 3 · Roots"
+        kicker="Roots"
         title="Where are your people from?"
         body="Pick everything that feels like you. Add more than one if you have multiple heritages — and you can type your own if it's not listed."
       />
@@ -850,7 +969,7 @@ function StepLocation({ s, patch }: { s: State; patch: (p: Partial<State>) => vo
   return (
     <div>
       <StepHeader
-        kicker="Step 4 · Where you are now"
+        kicker="Where you are now"
         title="Country, and a city if you want to share."
         body="Country is shown on your card. City is optional — if you live somewhere small, we recommend keeping it private."
       />
@@ -932,7 +1051,7 @@ function StepExperience({ s, patch }: { s: State; patch: (p: Partial<State>) => 
     <div>
       <div className="text-terracotta mb-3"><Sankofa size={48} /></div>
       <StepHeader
-        kicker="Step 5 · What you've lived through"
+        kicker="What you've lived through"
         title="Choose what you'd like a Tribe to recognise."
         body="Pick at least one. These are touchpoints, not diagnoses."
       />
@@ -981,7 +1100,7 @@ function StepDiagnosis({ s, patch }: { s: State; patch: (p: Partial<State>) => v
   return (
     <div>
       <StepHeader
-        kicker="Step 6 · Self-description"
+        kicker="Self-description"
         title="If you have a diagnosis, you can name it here. (Optional.)"
         body="We never display this by default. It exists only if you want a Tribe to know."
       />
@@ -1028,7 +1147,7 @@ function StepPrompts({ s, patch }: { s: State; patch: (p: Partial<State>) => voi
     <div>
       <div className="text-terracotta mb-3"><Funtunfunefu size={48} /></div>
       <StepHeader
-        kicker="Step 7 · Prompts"
+        kicker="Prompts"
         title="Answer at least three."
         body="These are how Tribes find you. Skip any that don't fit — honest, specific answers travel further than polished ones."
       />
@@ -1092,7 +1211,7 @@ function StepAvatar({ s, patch }: { s: State; patch: (p: Partial<State>) => void
   return (
     <div>
       <StepHeader
-        kicker="Step 8 · Photos & videos"
+        kicker="Photos & videos"
         title="A face for the room — and a glimpse of your world."
         body="Pick a profile photo first. You can also add a few photos or videos to your gallery now (or skip and add later)."
       />
@@ -1148,7 +1267,7 @@ function StepID({ s, patch }: { s: State; patch: (p: Partial<State>) => void }) 
     <div>
       <div className="text-terracotta mb-3"><EyeOfHorus size={48} /></div>
       <StepHeader
-        kicker="Step 9 · ID verification"
+        kicker="ID verification"
         title="One quick check. Then you're in."
         body="Beta note: we're auto-verifying for now while we finish integrating with our ID partner (Persona). You'll be flagged as ID-verified instantly, and we'll re-run real verification before public launch. Your documents will never be stored on our servers."
       />
@@ -1171,18 +1290,22 @@ function StepID({ s, patch }: { s: State; patch: (p: Partial<State>) => void }) 
   );
 }
 
-function StepCoC({ s, patch }: { s: State; patch: (p: Partial<State>) => void }) {
-  const allVisited = codeOfConduct.every((c) => s.cocVisited[c.id]);
+function StepCoC({ s, patch, clauses }: {
+  s: State;
+  patch: (p: Partial<State>) => void;
+  clauses: { id: string; title: string; body: string }[];
+}) {
+  const allVisited = clauses.every((c) => s.cocVisited[c.id]);
   return (
     <div>
       <div className="text-forest mb-3"><Dwennimmen size={48} /></div>
       <StepHeader
-        kicker="Step 10 · Code of conduct"
+        kicker="Code of conduct"
         title="Read each clause. Then accept."
         body="Tap each one to expand it. Moderators enforce these."
       />
       <ul className="space-y-2">
-        {codeOfConduct.map((c, i) => {
+        {clauses.map((c, i) => {
           const open = !!s.cocVisited[c.id];
           return (
             <li key={c.id} className="surface overflow-hidden">
@@ -1230,7 +1353,7 @@ function StepDone({ s, onFinish, saving, saveErr }: {
     <div>
       <div className="text-terracotta mb-3"><Pyramid size={56} /></div>
       <StepHeader
-        kicker="Step 11 · You're in"
+        kicker="You're in"
         title={`Welcome, ${s.alias || "friend"}.`}
         body="We've set you up. Your next step is to find a Tribe — start with the Lived Experience grid."
       />

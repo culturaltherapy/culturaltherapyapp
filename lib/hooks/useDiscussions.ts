@@ -2,13 +2,16 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { discussionRooms as mockRooms } from "@/lib/mock-data";
+import { spaceInNetwork, type NetworkKind } from "@/lib/networks";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Rooms
 // ─────────────────────────────────────────────────────────────────────────────
-export function useDiscussionRooms() {
+// The database only returns rooms in your networks (032). For members of both
+// networks, `network` narrows the list to the one they're looking at.
+export function useDiscussionRooms(network?: NetworkKind) {
   return useQuery({
-    queryKey: ["discussion_rooms"],
+    queryKey: ["discussion_rooms", network ?? "all"],
     queryFn: async () => {
       const supa = getSupabaseBrowser();
       if (!supa) return mockRooms;
@@ -23,13 +26,16 @@ export function useDiscussionRooms() {
         return [];
       }
       if (!data) return [];
-      return data.map((r: any) => ({
-        id: r.id,
-        title: r.title,
-        blurb: r.blurb ?? "",
-        count: 0,
-        isChat: r.is_chat ?? false,
-      }));
+      return data
+        .filter((r: any) => !network || spaceInNetwork(r.networks, network))
+        .map((r: any) => ({
+          id: r.id,
+          title: r.title,
+          blurb: r.blurb ?? "",
+          count: 0,
+          isChat: r.is_chat ?? false,
+          networks: (r.networks ?? ["lived_experience"]) as NetworkKind[],
+        }));
     },
   });
 }

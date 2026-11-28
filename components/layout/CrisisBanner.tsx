@@ -3,21 +3,17 @@ import * as React from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Ankh } from "@/components/motifs/Motifs";
-import { Icon } from "@/components/ui/Icon";
 import { useCrisisResources } from "@/lib/hooks/useCrisisResources";
-
-const COUNTRIES = [
-  { code: "GB", label: "United Kingdom" },
-  { code: "US", label: "United States" },
-  { code: "NG", label: "Nigeria" },
-  { code: "GH", label: "Ghana" },
-  { code: "CA", label: "Canada" },
-];
+import { useMyNetworks } from "@/lib/networks";
+import { ResourceList, CRISIS_COUNTRIES as COUNTRIES } from "./ResourceList";
 
 export function CrisisBanner() {
   const [open, setOpen] = React.useState(false);
   const [country, setCountry] = React.useState("GB");
   const { data: list = [] } = useCrisisResources(country);
+  const { data: networks = [] } = useMyNetworks();
+  const isCarer = networks.includes("carers");
+  const { data: carerLines = [] } = useCrisisResources(country, "carer_support");
 
   return (
     <>
@@ -79,34 +75,23 @@ export function CrisisBanner() {
           </select>
         </div>
 
-        <ul className="mt-4 divide-y divide-line border border-line rounded-lg overflow-hidden">
-          {list.map((r) => (
-            <li key={r.name} className="px-4 py-3 bg-bone/60">
-              <div className="flex items-baseline justify-between gap-3">
-                <strong className="text-ink">{r.name}</strong>
-                <span className="text-xs text-ink3">{r.hours}</span>
-              </div>
-              <div className="mt-1 flex items-center gap-3">
-                <a
-                  href={r.phone.startsWith("Text") ? "#" : `tel:${r.phone.replace(/\s/g, "")}`}
-                  className="text-terracotta font-medium"
-                >
-                  {r.phone}
-                </a>
-                {r.url && r.url !== "#" && (
-                  <a
-                    href={r.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-ink3 hover:underline inline-flex items-center gap-1"
-                  >
-                    Visit site <Icon name="arrow" size={12} />
-                  </a>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-4">
+          <ResourceList items={list} />
+        </div>
+
+        {isCarer && (
+          <div className="mt-6">
+            <h3 className="font-display text-xl">If the person you care for is in crisis</h3>
+            <p className="mt-1 text-sm text-ink2">
+              The lines above can help them too, and you can call them on their behalf.
+              If they're in immediate danger, call your local emergency number.
+            </p>
+            <h3 className="mt-5 font-display text-xl">Support for you as a carer</h3>
+            <div className="mt-2">
+              <ResourceList items={carerLines} empty="We don't have carer support lines for this country yet." />
+            </div>
+          </div>
+        )}
       </Modal>
     </>
   );

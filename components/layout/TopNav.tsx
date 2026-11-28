@@ -12,16 +12,20 @@ import { useIsModerator } from "@/lib/hooks/useIsModerator";
 import { useUnreadCount } from "@/lib/hooks/useNotifications";
 import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
 import { UserMenu } from "@/components/layout/UserMenu";
+import { NetworkSwitcher } from "@/components/layout/NetworkSwitcher";
+import { useActiveNetwork, NETWORK_LABEL, NETWORK_HOME, type NetworkKind } from "@/lib/networks";
 
-const baseNavItems = [
-  { href: "/home",        label: "Home" },
-  { href: "/network",     label: "Lived Experience" },
-  { href: "/connections", label: "Connections" },
-  { href: "/messages",    label: "Messages" },
-  { href: "/tribes",      label: "My Tribe" },
-  { href: "/discussions", label: "Discussions" },
-  { href: "/academy",     label: "Academy" },
-];
+function navItemsFor(network: NetworkKind) {
+  return [
+    { href: NETWORK_HOME[network], label: "Home" },
+    { href: "/network",     label: NETWORK_LABEL[network] },
+    { href: "/connections", label: "Connections" },
+    { href: "/messages",    label: "Messages" },
+    { href: "/tribes",      label: "My Tribe" },
+    { href: "/discussions", label: "Discussions" },
+    { href: "/academy",     label: "Academy" },
+  ];
+}
 
 export function TopNav() {
   const pathname = usePathname();
@@ -32,6 +36,8 @@ export function TopNav() {
   const unread = useUnreadCount();
   const isModerator = useIsModerator();
   const [notifOpen, setNotifOpen] = React.useState(false);
+  const { network } = useActiveNetwork();
+  const baseNavItems = navItemsFor(network);
 
   // Moderators get an extra nav item linking straight to the queue
   const navItems = isModerator
@@ -41,9 +47,12 @@ export function TopNav() {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-parchment/85 backdrop-blur supports-[backdrop-filter]:bg-parchment/70">
       <div className="mx-auto flex max-w-shell items-center justify-between px-4 py-3">
-        <Link href="/home" className="shrink-0">
-          <Logo size={26} />
-        </Link>
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href={NETWORK_HOME[network]} className="shrink-0">
+            <Logo size={26} />
+          </Link>
+          <NetworkSwitcher />
+        </div>
 
         <nav className="hidden lg:flex items-center gap-1">
           {navItems.map((item) => {

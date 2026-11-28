@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Textarea } from "@/components/ui/Field";
 import { useCreateTribe } from "@/lib/hooks/useTribes";
+import { useActiveNetwork } from "@/lib/networks";
 import { Motif } from "@/components/motifs/Motifs";
 
 const COLOR_OPTIONS = [
@@ -30,6 +31,7 @@ const MOTIF_OPTIONS: { key: string; label: string }[] = [
 export function CreateTribeModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const createTribe = useCreateTribe();
+  const { network } = useActiveNetwork();
 
   const [name, setName] = React.useState("");
   const [blurb, setBlurb] = React.useState("");
@@ -45,7 +47,7 @@ export function CreateTribeModal({ open, onClose }: { open: boolean; onClose: ()
   async function submit() {
     setErr(null);
     try {
-      const id = await createTribe.mutateAsync({ name, blurb, color, motif });
+      const id = await createTribe.mutateAsync({ name, blurb, color, motif, network });
       reset();
       onClose();
       router.push(`/tribes/${id}`);

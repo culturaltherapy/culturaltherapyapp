@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useProfiles } from "@/lib/hooks/useProfiles";
+import { useActiveNetwork } from "@/lib/networks";
 import { Avatar } from "@/components/ui/Avatar";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
 import { Chip } from "@/components/ui/Chip";
-import { Sankofa } from "@/components/motifs/Motifs";
+import { Sankofa, Ubuntu } from "@/components/motifs/Motifs";
 import { Icon } from "@/components/ui/Icon";
 import { Button } from "@/components/ui/Button";
 
@@ -24,7 +25,8 @@ export default function NetworkPage() {
     return () => clearTimeout(t);
   }, [q]);
 
-  const { data: profiles = [], isLoading } = useProfiles(debouncedQ);
+  const { network } = useActiveNetwork();
+  const { data: profiles = [], isLoading } = useProfiles(debouncedQ, network);
 
   const list = React.useMemo(() => {
     let l = [...profiles];
@@ -36,13 +38,27 @@ export default function NetworkPage() {
   return (
     <div>
       <header>
-        <p className="eyebrow flex items-center gap-2">
-          Lived Experience Network · B.L.E.S.S
-          <span className="text-terracotta"><Sankofa size={14} /></span>
-        </p>
-        <h1 className="font-display text-4xl sm:text-5xl mt-2 leading-tight max-w-[20ch]">
-          Find people who've been where you've been.
-        </h1>
+        {network === "carers" ? (
+          <>
+            <p className="eyebrow flex items-center gap-2">
+              Carers Network · B.L.E.S.S
+              <span className="text-terracotta"><Ubuntu size={14} /></span>
+            </p>
+            <h1 className="font-display text-4xl sm:text-5xl mt-2 leading-tight max-w-[20ch]">
+              Find carers who understand.
+            </h1>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow flex items-center gap-2">
+              Lived Experience Network · B.L.E.S.S
+              <span className="text-terracotta"><Sankofa size={14} /></span>
+            </p>
+            <h1 className="font-display text-4xl sm:text-5xl mt-2 leading-tight max-w-[20ch]">
+              Find people who've been where you've been.
+            </h1>
+          </>
+        )}
         <p className="text-ink2 mt-2 max-w-prose">
           Default sort is by location, then by how closely your context matches.
           Filters narrow the world. Search finds someone specific.
