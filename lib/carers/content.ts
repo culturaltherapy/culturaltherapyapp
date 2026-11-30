@@ -125,7 +125,7 @@ export const carerCodeOfConduct: { id: string; title: string; body: string }[] =
   {
     id: "carer_coc3",
     title: "Assume they could be reading",
-    body: "The person you care for may use Cultural Therapy too. Write from the perspective of their approval.",
+    body: "The person you care for may use Cultural Therapy too. Only write what they'd be comfortable reading.",
   },
   {
     id: "carer_coc4",
