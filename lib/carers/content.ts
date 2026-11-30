@@ -4,11 +4,9 @@
 // constraints in supabase/migrations/031_networks_core.sql (presence_carers).
 // Labels are whole sentences so they can be translated later.
 //
-// ⚠ DRAFT WORDING. The carer prompts and code-of-conduct clauses below were
-// drafted as placeholders and must be rewritten by the Cultural Therapy team
-// before launch (product rule: no AI-generated profile prompts or course
-// material). The carers network stays off (app_config.carers_network_enabled)
-// until they are.
+// The carer prompts and code-of-conduct clauses below are team-approved
+// wording (product rule: no AI-generated profile prompts or course material).
+// Changes to them need team and safeguarding sign-off.
 
 export type Option<T extends string = string> = { id: T; label: string };
 
@@ -107,10 +105,12 @@ export const carerPromptLibrary = {
 };
 
 export const LE_COC_VERSION = "le-2026-11";
-export const CARER_COC_VERSION = "carers-2026-11-draft";
+export const CARER_COC_VERSION = "carers-2026-11";
 
-// ⚠ DRAFT — replace with team-written clauses before launch. Shown after the
-// general code of conduct for anyone joining the carers network.
+// Team-approved carers code of conduct (signed off 30/11/2026 by the co-founder
+// and the safeguarding lead). Shown after the general code of conduct for
+// anyone joining the carers network. Clause ids are stored in coc_acceptances,
+// so keep them stable; bump CARER_COC_VERSION whenever the wording changes.
 export const carerCodeOfConduct: { id: string; title: string; body: string }[] = [
   {
     id: "carer_coc1",
@@ -120,12 +120,12 @@ export const carerCodeOfConduct: { id: string; title: string; body: string }[] =
   {
     id: "carer_coc2",
     title: "Share what you need, not their whole story",
-    body: "Talk about their health only as much as you need to get support, and keep it anonymous.",
+    body: "Talk about their health only as much as you need for support, but please keep it anonymous.",
   },
   {
     id: "carer_coc3",
     title: "Assume they could be reading",
-    body: "The person you care for may use Cultural Therapy too. Write as if they might see it.",
+    body: "The person you care for may use Cultural Therapy too. Write from the perspective of their approval.",
   },
   {
     id: "carer_coc4",
@@ -135,7 +135,7 @@ export const carerCodeOfConduct: { id: string; title: string; body: string }[] =
   {
     id: "carer_coc5",
     title: "Peers, not professionals",
-    body: "Members and Carer Supporters share experience. They don't give medical or legal advice.",
+    body: "Members and Carer Supporters share experiences only. Please don't give medical or legal advice.",
   },
   {
     id: "carer_coc6",
