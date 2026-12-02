@@ -19,6 +19,9 @@ import { Chip } from "@/components/ui/Chip";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { BlockButton } from "@/components/moderation/BlockButton";
+import { CarerChips } from "@/components/profile/CarerChips";
+import { useCarerPresence } from "@/lib/hooks/useCarerPresence";
+import { useActiveNetwork } from "@/lib/networks";
 import { EyeOfHorus } from "@/components/motifs/Motifs";
 import { Icon } from "@/components/ui/Icon";
 import { InviteToTribeModal } from "@/components/tribes/InviteToTribeModal";
@@ -35,7 +38,10 @@ export default function ViewProfile() {
   const params = useParams<{ id: string }>();
   const { userId: currentUserId } = useSession();
   const { data: profile, isLoading } = useProfile(params.id);
-  const { data: prompts = [] } = useUserPrompts(params.id);
+  // Show the side of their profile that belongs to the network being looked at
+  const { network } = useActiveNetwork();
+  const { data: prompts = [] } = useUserPrompts(params.id, network);
+  const { data: carerPresence } = useCarerPresence(network === "carers" ? params.id : null);
   const { data: posts = [] } = useWallPosts(params.id);
   const { data: media = [] } = useProfileMedia(params.id);
   const profileOnline = useOnlineStatus((profile as any)?.last_seen_at);
@@ -131,7 +137,9 @@ export default function ViewProfile() {
             <h1 className="font-display text-4xl mt-1 leading-tight">{alias}</h1>
             {locationLine && <p className="text-ink2 mt-1">{locationLine}</p>}
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {tags.map((t) => <Chip key={t}>{t}</Chip>)}
+              {network === "carers"
+                ? <CarerChips presence={carerPresence} />
+                : tags.map((t) => <Chip key={t}>{t}</Chip>)}
               {verified && <Chip className="border-forest text-forest">ID verified</Chip>}
             </div>
           </div>
@@ -208,6 +216,7 @@ export default function ViewProfile() {
               media={media}
               ownerId={params.id}
               prompts={prompts}
+              promptsTitle={network === "carers" ? "Carer prompts" : "Prompts"}
               alias={alias}
               allowPromptLikes={(profile as any)?.allow_prompt_likes !== false}
               allowPromptComments={(profile as any)?.allow_prompt_comments !== false}
@@ -307,11 +316,12 @@ export default function ViewProfile() {
   );
 }
 
-function ViewAboutTab({ bio, media, ownerId, prompts, alias, allowPromptLikes, allowPromptComments }: {
+function ViewAboutTab({ bio, media, ownerId, prompts, promptsTitle, alias, allowPromptLikes, allowPromptComments }: {
   bio: string | null;
   media: any[];
   ownerId: string;
   prompts: any[];
+  promptsTitle: string;
   alias: string;
   allowPromptLikes: boolean;
   allowPromptComments: boolean;
@@ -338,7 +348,7 @@ function ViewAboutTab({ bio, media, ownerId, prompts, alias, allowPromptLikes, a
 
       {prompts.length > 0 && (
         <div>
-          <h3 className="font-display text-xl mb-3">Prompts</h3>
+          <h3 className="font-display text-xl mb-3">{promptsTitle}</h3>
           <ul className="grid sm:grid-cols-2 gap-3">
             {prompts.map((p: any) => (
               <PromptCard

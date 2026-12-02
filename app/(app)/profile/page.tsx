@@ -16,10 +16,16 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { EyeOfHorus } from "@/components/motifs/Motifs";
+import { CarerChips } from "@/components/profile/CarerChips";
+import { useCarerPresence } from "@/lib/hooks/useCarerPresence";
+import { useActiveNetwork, NETWORK_LABEL } from "@/lib/networks";
 
 export default function MyPublicProfile() {
   const { userId, profile, loading } = useSession();
-  const { data: prompts = [], isLoading: promptsLoading } = useUserPrompts(userId);
+  // Each network sees its own side of the profile; dual members switch with the network switcher
+  const { network, isDual } = useActiveNetwork();
+  const { data: prompts = [], isLoading: promptsLoading } = useUserPrompts(userId, network);
+  const { data: carerPresence } = useCarerPresence(network === "carers" ? userId : null);
   const { data: posts = [] } = useWallPosts(userId);
   const { data: media = [] } = useProfileMedia(userId);
   const { data: connections = [] } = useMyConnections();
@@ -67,11 +73,15 @@ export default function MyPublicProfile() {
         <div className="relative flex flex-col sm:flex-row gap-5 sm:items-end">
           <Avatar name={alias} color={avatarColor} size={96} src={avatarUrl} />
           <div className="flex-1">
-            <p className="eyebrow">My profile · what others see</p>
+            <p className="eyebrow">
+              My profile · what {isDual ? `the ${NETWORK_LABEL[network].toLowerCase()} network sees` : "others see"}
+            </p>
             <h1 className="font-display text-4xl mt-1 leading-tight">{alias}</h1>
             {locationLine && <p className="text-ink2 mt-1">{locationLine}</p>}
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {tags.map((t) => <Chip key={t}>{t}</Chip>)}
+              {network === "carers"
+                ? <CarerChips presence={carerPresence} />
+                : tags.map((t) => <Chip key={t}>{t}</Chip>)}
               {verified && <Chip className="border-forest text-forest">ID verified</Chip>}
             </div>
           </div>
@@ -102,6 +112,7 @@ export default function MyPublicProfile() {
               canEdit
               prompts={prompts}
               promptsLoading={promptsLoading}
+              promptsTitle={network === "carers" ? "Carer prompts" : "Prompts"}
             />
           )}
 
@@ -205,12 +216,14 @@ function AboutTab({
   canEdit,
   prompts,
   promptsLoading,
+  promptsTitle = "Prompts",
 }: {
   bio: string | null;
   media: any[];
   ownerId: string;
   canEdit: boolean;
   prompts: any[];
+  promptsTitle?: string;
   promptsLoading: boolean;
 }) {
   return (
@@ -257,7 +270,7 @@ function AboutTab({
       </div>
 
       <div>
-        <h3 className="font-display text-xl mb-3">Prompts</h3>
+        <h3 className="font-display text-xl mb-3">{promptsTitle}</h3>
         {promptsLoading ? (
           <div className="surface p-5">
             <div className="h-3 w-24 bg-line rounded animate-pulse" />
