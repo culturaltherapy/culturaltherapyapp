@@ -13,6 +13,7 @@ export async function queueAccountEmail(opts: {
   template:
     | "welcome_signup"
     | "welcome_onboarding"
+    | "welcome_carers"
     | "account_deactivated"
     | "account_reactivated"
     | "deletion_requested"

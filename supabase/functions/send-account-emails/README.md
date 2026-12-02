@@ -47,6 +47,8 @@ supabase functions deploy send-account-emails --no-verify-jwt
   Google). Fires before onboarding, even if email confirmation is pending.
 - `welcome_onboarding` — queued by the app when onboarding completes
   (`onboarding_completed_at` gets set)
+- `welcome_carers` — queued by the app when someone joins the carers network
+  (carer onboarding, or `/carers/join` for existing members)
 - `account_deactivated`
 - `account_reactivated`
 - `deletion_requested`

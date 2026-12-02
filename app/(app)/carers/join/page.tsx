@@ -15,6 +15,7 @@ import { useSession } from "@/lib/hooks/useSession";
 import { useAppFlag } from "@/lib/hooks/useAppFlag";
 import { useActiveNetwork } from "@/lib/networks";
 import { draftBelongsTo } from "@/lib/localDrafts";
+import { queueAccountEmail } from "@/lib/email-queue";
 import { validateMeaningful, getPromptValidationRule, defaultPromptVisibility } from "@/lib/validation";
 import { carerPromptLibrary, carerCodeOfConduct, CARER_COC_VERSION } from "@/lib/carers/content";
 import {
@@ -128,6 +129,12 @@ export default function JoinCarersPage() {
             network: "carers",
           }))
         );
+      }
+
+      // Welcome email (fire-and-forget; a failed send never blocks joining)
+      const { data: { session } } = await (supa as any).auth.getSession();
+      if (session?.user?.email) {
+        queueAccountEmail({ userId, toEmail: session.user.email, template: "welcome_carers" });
       }
 
       try { localStorage.removeItem(DRAFT_KEY); } catch {}

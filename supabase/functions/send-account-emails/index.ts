@@ -138,6 +138,24 @@ const TEMPLATES: Record<string, Tpl> = {
         { label: "Open Cultural Therapy", href: `${APP_URL}/home` }
       ),
   },
+  welcome_carers: {
+    subject: "Welcome to the Cultural Therapy carers network",
+    html: (_p) =>
+      shell(
+        "You don't have to carry it alone.",
+        `<p>You've joined the Cultural Therapy carers network: a place for unpaid family and community carers to learn from each other, including former and bereaved carers.</p>
+         <p style="margin-top:14px;"><strong>Here's where to start:</strong></p>
+         <ul style="margin:8px 0 0 0;padding-left:20px;">
+           <li style="margin-bottom:6px;"><strong>Talk with carers</strong> in rooms for new carers, services and hospital, looking after yourself, and life after caring.</li>
+           <li style="margin-bottom:6px;"><strong>Find carers who understand</strong>: people who share your roots and what you're navigating.</li>
+           <li><strong>Start or join a Tribe</strong>: a small, private circle of carers.</li>
+         </ul>
+         <p style="margin-top:14px;background:${BRAND.parchment};border-left:3px solid ${BRAND.terracotta};padding:10px 14px;border-radius:6px;">What you share stays in the carers network. Please don't name, photograph or identify the person you care for. Their story is theirs.</p>
+         <p style="margin-top:14px;">Support lines for carers in your country are on your carers home page.</p>
+         <p style="color:${BRAND.ink3};font-size:13px;margin-top:24px;">If the person you care for is in crisis, use <strong>Get help now</strong> in the red banner at the top of any page. If they're in immediate danger, call your local emergency number.</p>`,
+        { label: "Open the carers network", href: `${APP_URL}/carers/home` }
+      ),
+  },
   tribe_invitation: {
     subject: (p) => `${p?.actor_alias ?? "A member"} invited you to join a Tribe`,
     html: (p) => {

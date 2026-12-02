@@ -518,11 +518,21 @@ export default function Onboarding() {
             console.error("Profile upsert error:", profileError.message);
             setSaveErr(profileError.message);
           } else if (session.user.email) {
-            queueAccountEmail({
-              userId: session.user.id,
-              toEmail: session.user.email,
-              template: "welcome_onboarding",
-            });
+            // One welcome per network joined: lived experience, carers, or both
+            if (includesLivedExperience(s.joiningAs)) {
+              queueAccountEmail({
+                userId: session.user.id,
+                toEmail: session.user.email,
+                template: "welcome_onboarding",
+              });
+            }
+            if (includesCarers(s.joiningAs)) {
+              queueAccountEmail({
+                userId: session.user.id,
+                toEmail: session.user.email,
+                template: "welcome_carers",
+              });
+            }
           }
 
           // Save prompt answers. First clear any existing onboarding prompts
