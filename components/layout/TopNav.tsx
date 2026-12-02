@@ -36,7 +36,7 @@ export function TopNav() {
   const unread = useUnreadCount();
   const isModerator = useIsModerator();
   const [notifOpen, setNotifOpen] = React.useState(false);
-  const { network } = useActiveNetwork();
+  const { network, isDual } = useActiveNetwork();
   const baseNavItems = navItemsFor(network);
 
   // Moderators get an extra nav item linking straight to the queue
@@ -48,8 +48,10 @@ export function TopNav() {
     <header className="sticky top-0 z-30 border-b border-line bg-parchment/85 backdrop-blur supports-[backdrop-filter]:bg-parchment/70">
       <div className="mx-auto flex max-w-shell items-center justify-between px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Link href={NETWORK_HOME[network]} className="shrink-0">
-            <Logo size={26} />
+          <Link href={NETWORK_HOME[network]} className="shrink-0" aria-label="Cultural Therapy home">
+            {/* On phones, members of both networks get just the icon so the switcher fits */}
+            <span className={isDual ? "sm:hidden" : "hidden"}><Logo size={26} withWordmark={false} /></span>
+            <span className={isDual ? "hidden sm:inline-flex" : "inline-flex"}><Logo size={26} /></span>
           </Link>
           <NetworkSwitcher />
         </div>

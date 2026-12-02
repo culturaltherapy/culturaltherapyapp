@@ -19,7 +19,7 @@ export function NetworkSwitcher({ className }: { className?: string }) {
   }
 
   return (
-    <div role="radiogroup" aria-label="Network" className={cn("inline-flex rounded-pill border border-line p-0.5 bg-parchment", className)}>
+    <div role="radiogroup" aria-label="Network" className={cn("inline-flex shrink-0 rounded-pill border border-line p-0.5 bg-parchment", className)}>
       {networks.map((n) => (
         <button
           key={n}
@@ -28,7 +28,7 @@ export function NetworkSwitcher({ className }: { className?: string }) {
           aria-checked={n === network}
           onClick={() => choose(n)}
           className={cn(
-            "rounded-pill px-3 py-1 text-xs sm:text-sm transition",
+            "rounded-pill px-3 py-1 text-xs sm:text-sm whitespace-nowrap transition",
             n === network ? "bg-ink text-bone" : "text-ink2 hover:text-ink"
           )}
         >

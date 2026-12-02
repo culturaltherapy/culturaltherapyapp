@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
 import { ReportButton } from "@/components/moderation/ReportButton";
+import { BlockButton } from "@/components/moderation/BlockButton";
 import { EyeOfHorus } from "@/components/motifs/Motifs";
 import { Icon } from "@/components/ui/Icon";
 import { InviteToTribeModal } from "@/components/tribes/InviteToTribeModal";
@@ -176,7 +177,7 @@ export default function ViewProfile() {
                 </span>
               )}
 
-              <div className="self-end">
+              <div className="self-end flex items-center gap-4">
                 <ReportButton
                   targetKind="profile"
                   targetTable="profiles"
@@ -184,6 +185,7 @@ export default function ViewProfile() {
                   targetLabel={`${alias}'s profile`}
                   variant="link"
                 />
+                <BlockButton userId={params.id} alias={alias} />
               </div>
             </div>
           )}

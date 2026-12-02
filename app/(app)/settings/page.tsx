@@ -10,6 +10,8 @@ import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { queueAccountEmail } from "@/lib/email-queue";
+import { NetworkSettings } from "@/components/settings/NetworkSettings";
+import { BlockedMembers } from "@/components/settings/BlockedMembers";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -49,7 +51,7 @@ export default function SettingsPage() {
           Your account.
         </h1>
         <p className="text-ink2 mt-2">
-          Sign-in details, privacy, and account closure live here.
+          Sign-in details, your networks, blocking, and account closure live here.
           For profile content (bio, photos, prompts) head to{" "}
           <Link href="/profile/edit" className="text-terracotta hover:underline">Edit profile</Link>.
         </p>
@@ -75,6 +77,9 @@ export default function SettingsPage() {
             </Button>
           </div>
         </section>
+
+        <NetworkSettings />
+        <BlockedMembers />
 
         {/* Danger zone */}
         <section className="surface p-6 border border-crisis/30">
