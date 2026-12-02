@@ -24,7 +24,13 @@ import { Icon } from "@/components/ui/Icon";
 import { LanguagePicker } from "@/components/ui/LanguagePicker";
 import { TagPicker } from "@/components/ui/TagPicker";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { validateMeaningful, validateShortLabel, defaultPromptVisibility } from "@/lib/validation";
+import { validateMeaningful, validateShortLabel, defaultPromptVisibility, getPromptValidationRule } from "@/lib/validation";
+import { useMyNetworks, type NetworkKind } from "@/lib/networks";
+import { useCarerPresence, useSaveCarerPresence, type CarerPresence } from "@/lib/hooks/useCarerPresence";
+import {
+  carerPromptLibrary, carerAnswerNudge, CARER_TAGS, CARING_STATUS_OPTIONS, RELATIONSHIP_OPTIONS,
+  CARING_DURATION_OPTIONS, labelFor,
+} from "@/lib/carers/content";
 import { useProfileMedia } from "@/lib/hooks/useProfileMedia";
 import { MediaUploader } from "@/components/media/MediaUploader";
 import { MediaGallery } from "@/components/media/MediaGallery";
@@ -39,6 +45,8 @@ type SectionKey =
   | "experience"
   | "diagnosis"
   | "prompts"
+  | "caring"
+  | "carerPrompts"
   | "social"
   | "contact"
   | "reactions";
@@ -52,7 +60,14 @@ type SectionKey =
 export default function EditProfile() {
   const router = useRouter();
   const { userId, profile, loading } = useSession();
-  const { data: prompts = [], refetch: refetchPrompts } = useUserPrompts(userId);
+  // Lived experience and carer prompts are edited (and saved) separately so
+  // one network's answers can never be overwritten by, or moved into, the other.
+  const { data: prompts = [], refetch: refetchPrompts } = useUserPrompts(userId, "lived_experience");
+  const { data: carerPrompts = [], refetch: refetchCarerPrompts } = useUserPrompts(userId, "carers");
+  const { data: networks = [] } = useMyNetworks();
+  const inLivedExperience = networks.length === 0 || networks.includes("lived_experience");
+  const inCarers = networks.includes("carers");
+  const { data: carerPresence } = useCarerPresence(inCarers ? userId : null);
   const { data: media = [], refetch: refetchMedia } = useProfileMedia(userId);
   const [openSection, setOpenSection] = React.useState<SectionKey | null>(null);
   const [, forceRefresh] = React.useReducer((x) => x + 1, 0);
@@ -82,6 +97,7 @@ export default function EditProfile() {
     // Force the session/profile to refetch — easiest is a soft route refresh
     router.refresh();
     await refetchPrompts();
+    await refetchCarerPrompts();
     await refetchMedia();
     forceRefresh();
   }
@@ -165,6 +181,7 @@ export default function EditProfile() {
           <RootsEditor userId={userId} profile={profile} onSaved={reload} />
         </SectionCard>
 
+        {inLivedExperience && (<>
         <SectionCard
           title="Lived experience"
           summary={`${((profile as any).experience_tags ?? []).length} tags`}
@@ -189,8 +206,45 @@ export default function EditProfile() {
           open={openSection === "prompts"}
           onToggle={() => toggle("prompts")}
         >
-          <PromptsEditor userId={userId} existing={prompts} onSaved={reload} />
+          <PromptsEditor
+            userId={userId}
+            existing={prompts}
+            network="lived_experience"
+            library={promptLibrary}
+            onSaved={reload}
+          />
         </SectionCard>
+        </>)}
+
+        {inCarers && (<>
+        <SectionCard
+          title="Your caring"
+          summary={carerPresence
+            ? [labelFor(CARING_STATUS_OPTIONS, carerPresence.status), `${carerPresence.tags.length} tags`].join(" · ")
+            : "Carers network"}
+          open={openSection === "caring"}
+          onToggle={() => toggle("caring")}
+        >
+          {carerPresence
+            ? <CarerDetailsEditor userId={userId} presence={carerPresence} onSaved={reload} />
+            : <p className="text-sm text-ink3">Loading…</p>}
+        </SectionCard>
+
+        <SectionCard
+          title="Carer prompts"
+          summary={`${carerPrompts.length} answered · carers network only`}
+          open={openSection === "carerPrompts"}
+          onToggle={() => toggle("carerPrompts")}
+        >
+          <PromptsEditor
+            userId={userId}
+            existing={carerPrompts}
+            network="carers"
+            library={carerPromptLibrary}
+            onSaved={reload}
+          />
+        </SectionCard>
+        </>)}
 
         <SectionCard
           title="Social links"
@@ -859,13 +913,30 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
   );
 }
 
-function PromptsEditor({ userId, existing, onSaved }: {
+type PromptLib = { light: string[]; medium: string[]; heavy: string[] };
+
+/**
+ * Edits one network's prompts. Saving replaces only that network's rows,
+ * so lived experience and carer answers never overwrite each other.
+ */
+function PromptsEditor({ userId, existing, network, library, onSaved }: {
   userId: string;
   existing: { id: string; question: string; answer: string }[];
+  network: NetworkKind;
+  library: PromptLib;
   onSaved: () => void;
 }) {
-  const allQuestions = [...promptLibrary.light, ...promptLibrary.medium, ...promptLibrary.heavy];
+  const isCarers = network === "carers";
+  const allQuestions = [...library.light, ...library.medium, ...library.heavy];
+  const groups = [
+    { label: isCarers ? "Light · any carer can read these" : "Light · any member can read these", questions: library.light },
+    { label: "Deeper · only your Tribe can read these", questions: library.medium },
+    { label: "Heavy · kept private to you", questions: library.heavy },
+  ];
   type Draft = { question: string; answer: string };
+  // Lived experience keeps its original rule; carer prompts use the same rule as joining
+  const ruleFor = (q: string) =>
+    isCarers ? getPromptValidationRule(q, library) : { minChars: 8, minWords: 2 };
 
   const initial: Draft[] = existing.length > 0
     ? existing.map((p) => ({ question: p.question, answer: p.answer }))
@@ -879,7 +950,10 @@ function PromptsEditor({ userId, existing, onSaved }: {
     setDrafts((cur) => cur.map((d, idx) => (idx === i ? { ...d, ...patch } : d)));
   }
   function add() {
-    setDrafts((cur) => [...cur, { question: allQuestions[cur.length % allQuestions.length], answer: "" }]);
+    // Suggest a question they haven't used yet
+    const used = new Set(drafts.map((d) => d.question));
+    const next = allQuestions.find((q) => !used.has(q)) ?? allQuestions[0];
+    setDrafts((cur) => [...cur, { question: next, answer: "" }]);
   }
   function remove(i: number) {
     setDrafts((cur) => cur.filter((_, idx) => idx !== i));
@@ -891,22 +965,22 @@ function PromptsEditor({ userId, existing, onSaved }: {
     try {
       const supa = getSupabaseBrowser();
       if (!supa) throw new Error("Not configured");
-      const filled = drafts.filter((d) =>
-        validateMeaningful(d.answer, { minChars: 8, minWords: 2 }).ok
-      );
+      const filled = drafts.filter((d) => validateMeaningful(d.answer, ruleFor(d.question)).ok);
 
-      // Wipe and re-insert — keeps things simple and avoids stale prompts
-      const { error: delError } = await supa.from("profile_prompts").delete().eq("user_id", userId);
+      // Replace this network's prompts only
+      const { error: delError } = await (supa as any)
+        .from("profile_prompts").delete().eq("user_id", userId).eq("network", network);
       if (delError) throw delError;
 
       if (filled.length > 0) {
-        const { error: insError } = await supa.from("profile_prompts").insert(
+        const { error: insError } = await (supa as any).from("profile_prompts").insert(
           filled.map((d, i) => ({
             user_id: userId,
-            prompt_id: `prompt_${i}`,
+            prompt_id: `${isCarers ? "carer" : "prompt"}_${i}`,
             question: d.question,
             answer: d.answer.trim(),
-            visibility: defaultPromptVisibility(d.question, promptLibrary),
+            visibility: defaultPromptVisibility(d.question, library),
+            network,
           }))
         );
         if (insError) throw insError;
@@ -921,41 +995,55 @@ function PromptsEditor({ userId, existing, onSaved }: {
 
   return (
     <div className="space-y-4">
-      {drafts.map((d, i) => (
-        <div key={i} className="border border-line rounded-lg p-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <Field label={`Prompt ${i + 1}`}>
-              <Select value={d.question} onChange={(e) => update(i, { question: e.target.value })}>
-                {allQuestions.map((q) => <option key={q} value={q}>{q}</option>)}
-              </Select>
+      {isCarers && (
+        <p className="text-sm text-ink2">
+          Only carers can read these. Please leave out the name of the person you care for.
+        </p>
+      )}
+      {drafts.map((d, i) => {
+        const hasText = d.answer.trim().length > 0;
+        const v = hasText ? validateMeaningful(d.answer, ruleFor(d.question)) : { ok: true as const };
+        const nudge = isCarers && hasText ? carerAnswerNudge(d.answer) : null;
+        return (
+          <div key={i} className="border border-line rounded-lg p-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <Field label={`Prompt ${i + 1}`}>
+                <Select value={d.question} onChange={(e) => update(i, { question: e.target.value })}>
+                  {groups.map((g) => (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.questions.map((q) => <option key={q} value={q}>{q}</option>)}
+                    </optgroup>
+                  ))}
+                </Select>
+              </Field>
+              {drafts.length > 1 && (
+                <button onClick={() => remove(i)} className="text-xs text-ink3 hover:text-crisis whitespace-nowrap mt-6">
+                  Remove
+                </button>
+              )}
+            </div>
+            <Field label="Your answer" error={v.ok ? undefined : v.reason}>
+              <Textarea
+                rows={2}
+                value={d.answer}
+                onChange={(e) => update(i, { answer: e.target.value })}
+                maxLength={500}
+                placeholder="Take your time."
+              />
             </Field>
-            {drafts.length > 1 && (
-              <button onClick={() => remove(i)} className="text-xs text-ink3 hover:text-crisis whitespace-nowrap mt-6">
-                Remove
-              </button>
+            {nudge && (
+              <p className="mt-1.5 text-xs text-ochre flex items-start gap-1.5">
+                <Icon name="shield" size={14} className="mt-px shrink-0" /> {nudge}
+              </p>
             )}
           </div>
-          {(() => {
-            const hasText = d.answer.trim().length > 0;
-            const v = hasText ? validateMeaningful(d.answer, { minChars: 8, minWords: 2 }) : { ok: true as const };
-            return (
-              <Field label="Your answer" error={v.ok ? undefined : v.reason}>
-                <Textarea
-                  rows={2}
-                  value={d.answer}
-                  onChange={(e) => update(i, { answer: e.target.value })}
-                  maxLength={500}
-                  placeholder="Take your time."
-                />
-              </Field>
-            );
-          })()}
-        </div>
-      ))}
+        );
+      })}
 
       <p className="text-xs text-ink3">
-        Light prompts can be read by any member, deeper prompts only by your Tribe,
-        and heavy prompts stay private to you.
+        {isCarers
+          ? "Light prompts can be read by any carer, deeper prompts only by your carers Tribe, and heavy prompts stay private to you."
+          : "Light prompts can be read by any member, deeper prompts only by your Tribe, and heavy prompts stay private to you."}
       </p>
       <button onClick={add} className="text-sm text-terracotta hover:underline">+ Add another prompt</button>
 
@@ -964,6 +1052,93 @@ function PromptsEditor({ userId, existing, onSaved }: {
         <Button size="sm" onClick={save} disabled={busy}>
           {busy ? "Saving…" : "Save prompts"}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The carer's own caring details (carers network only). */
+function CarerDetailsEditor({ userId, presence, onSaved }: {
+  userId: string;
+  presence: CarerPresence;
+  onSaved: () => void;
+}) {
+  const save = useSaveCarerPresence(userId);
+  const [draft, setDraft] = React.useState<CarerPresence>(presence);
+  const [err, setErr] = React.useState<string | null>(null);
+  const [savedAt, setSavedAt] = React.useState<number | null>(null);
+
+  function toggleTag(id: string) {
+    setDraft((d) => ({ ...d, tags: d.tags.includes(id) ? d.tags.filter((t) => t !== id) : [...d.tags, id] }));
+  }
+
+  async function onSave() {
+    setErr(null);
+    try {
+      await save.mutateAsync(draft);
+      setSavedAt(Date.now());
+      onSaved();
+    } catch (e: any) {
+      setErr(e?.message ?? "Couldn't save.");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-ink2">
+        Only carers can see these. They're about you, not the person you care for.
+      </p>
+      <fieldset>
+        <legend className="eyebrow mb-2">Right now</legend>
+        <div className="flex flex-wrap gap-2">
+          {CARING_STATUS_OPTIONS.map((o) => (
+            <Chip key={o.id} as="button" active={draft.status === o.id} onClick={() => setDraft((d) => ({ ...d, status: o.id }))}>
+              {o.label}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="eyebrow mb-2">Your relationship to them</legend>
+        <div className="flex flex-wrap gap-2">
+          {RELATIONSHIP_OPTIONS.map((o) => (
+            <Chip key={o.id} as="button" active={draft.relationship === o.id} onClick={() => setDraft((d) => ({ ...d, relationship: o.id }))}>
+              {o.label}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="eyebrow mb-2">How long you've been caring (optional)</legend>
+        <div className="flex flex-wrap gap-2">
+          {CARING_DURATION_OPTIONS.map((o) => (
+            <Chip
+              key={o.id}
+              as="button"
+              active={draft.duration === o.id}
+              onClick={() => setDraft((d) => ({ ...d, duration: d.duration === o.id ? null : o.id }))}
+            >
+              {o.label}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="eyebrow mb-2">What you're dealing with as a carer</legend>
+        <div className="flex flex-wrap gap-2">
+          {CARER_TAGS.map((t) => (
+            <Chip key={t.id} as="button" active={draft.tags.includes(t.id)} onClick={() => toggleTag(t.id)}>
+              {t.label}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      {err && <p className="text-sm text-crisis">{err}</p>}
+      <div className="flex items-center gap-3 pt-2">
+        <Button size="sm" onClick={onSave} disabled={save.isPending}>
+          {save.isPending ? "Saving…" : "Save"}
+        </Button>
+        {savedAt && !save.isPending && <span className="text-xs text-forest">✓ Saved</span>}
       </div>
     </div>
   );
