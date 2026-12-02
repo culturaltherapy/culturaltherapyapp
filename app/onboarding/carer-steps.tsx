@@ -258,7 +258,7 @@ export function StepCarerPrompts({ carer, patchCarer }: { carer: CarerDraft; pat
           </div>
         ))}
       </div>
-      <p className="mt-6 text-sm text-ink3">{answered} of 2 answered</p>
+      <p className="mt-6 text-sm text-ink3">{answered} answered · at least 2 needed to continue</p>
     </div>
   );
 }

@@ -19,6 +19,8 @@ export type PromptCardData = {
   answer: string;
   /** owner of the prompt — passed so we can suppress the Report button on self-views */
   user_id?: string;
+  /** shown to the owner so they know who can read it */
+  visibility?: string;
 };
 
 /**
@@ -61,6 +63,11 @@ export function PromptCard({
         <div className="min-w-0">
           <p className="eyebrow">{prompt.question}</p>
           <p className="font-display text-lg mt-1 italic leading-snug">&ldquo;{prompt.answer}&rdquo;</p>
+          {isOwn && prompt.visibility && prompt.visibility !== "public" && (
+            <p className="mt-2 text-xs text-ink3">
+              {prompt.visibility === "private" ? "Only you can see this" : "Only your Tribe can see this"}
+            </p>
+          )}
         </div>
         {!isOwn && (
           <ReportButton

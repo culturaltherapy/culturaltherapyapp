@@ -279,7 +279,7 @@ function AboutTab({
         ) : prompts.length > 0 ? (
           <ul className="grid sm:grid-cols-2 gap-3">
             {prompts.map((p: any) => (
-              <PromptCard key={p.id} prompt={p} />
+              <PromptCard key={p.id} prompt={{ ...p, user_id: ownerId }} />
             ))}
           </ul>
         ) : canEdit ? (
