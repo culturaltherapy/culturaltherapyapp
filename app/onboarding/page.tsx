@@ -34,7 +34,7 @@ import {
   defaultPromptVisibility,
 } from "@/lib/validation";
 import { useAppFlag } from "@/lib/hooks/useAppFlag";
-import { carerPromptLibrary, carerCodeOfConduct, LE_COC_VERSION, CARER_COC_VERSION } from "@/lib/carers/content";
+import { carerPromptLibrary, carerCodeOfConduct, carerFirstClause, LE_COC_VERSION, CARER_COC_VERSION } from "@/lib/carers/content";
 import {
   stepsFor, includesLivedExperience, includesCarers, LEGACY_STEP_IDS,
   type JoiningAs, type StepId,
@@ -74,6 +74,18 @@ type State = {
 // Steps depend on who someone is joining as (lived experience, carer or
 // both) — see ./flow.ts. "account" handles sign-up (skipped if signed in).
 // Finishing routes straight to the member's profile or carers home.
+
+/**
+ * Code of conduct clauses for each path. Carer-only joiners get the carer
+ * version of clause 1 in place of "Lived experience comes first"; anyone
+ * joining the lived experience network keeps the original.
+ */
+function cocClausesFor(joiningAs: JoiningAs) {
+  if (joiningAs === "carer") {
+    return [carerFirstClause, ...codeOfConduct.filter((c) => c.id !== "coc1"), ...carerCodeOfConduct];
+  }
+  return includesCarers(joiningAs) ? [...codeOfConduct, ...carerCodeOfConduct] : codeOfConduct;
+}
 
 export default function Onboarding() {
   const router = useRouter();
@@ -443,7 +455,7 @@ export default function Onboarding() {
               const { error } = await (supa as any).rpc("complete_network_onboarding", {
                 p_network: "carers",
                 p_coc_version: CARER_COC_VERSION,
-                p_clauses: visited([...codeOfConduct, ...carerCodeOfConduct].map((c) => c.id)),
+                p_clauses: visited(cocClausesFor(s.joiningAs).map((c) => c.id)),
                 p_presence: {
                   caring_status: s.carer.status,
                   relationship: s.carer.relationship,
@@ -601,7 +613,7 @@ export default function Onboarding() {
             <StepCoC
               s={s}
               patch={patch}
-              clauses={includesCarers(s.joiningAs) ? [...codeOfConduct, ...carerCodeOfConduct] : codeOfConduct}
+              clauses={cocClausesFor(s.joiningAs)}
             />
           )}
         </div>

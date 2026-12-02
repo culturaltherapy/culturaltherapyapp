@@ -105,7 +105,17 @@ export const carerPromptLibrary = {
 };
 
 export const LE_COC_VERSION = "le-2026-11";
-export const CARER_COC_VERSION = "carers-2026-11";
+export const CARER_COC_VERSION = "carers-2026-12";
+
+// Carer version of general clause 1 ("Lived experience comes first"), shown
+// in its place to people joining ONLY the carers network. Signed off
+// 02/12/2026 by the co-founder and the safeguarding lead. Members joining
+// both networks keep the original clause 1.
+export const carerFirstClause = {
+  id: "carer_coc0",
+  title: "Focusing on your experience as a carer",
+  body: "The carers network is built on the belief that people who have cared for someone have valuable knowledge to share. Lead with your own experience of caring, not a position of authority over anyone else's. Please don't diagnose the person you care for, other members, or the people they care for. Speak from where you've stood, not on behalf of the person you care for.",
+};
 
 // Team-approved carers code of conduct (signed off 30/11/2026 by the co-founder
 // and the safeguarding lead). Shown after the general code of conduct for
