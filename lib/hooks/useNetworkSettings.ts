@@ -115,7 +115,7 @@ export function useMyBlocks() {
         id: r.blocked_id,
         alias: r.alias ?? "Former member",
         avatarUrl: r.avatar_url ?? null,
-        avatarColor: r.avatar_color ?? null,
+        avatarColor: null,
         blockedAt: r.blocked_at,
       }));
     },

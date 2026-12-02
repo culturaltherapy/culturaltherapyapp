@@ -94,7 +94,6 @@ returns table (
   blocked_id   uuid,
   alias        text,
   avatar_url   text,
-  avatar_color text,
   blocked_at   timestamptz
 )
 language sql
@@ -102,7 +101,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select b.blocked_id, p.alias, p.avatar_url, p.avatar_color, b.created_at
+  select b.blocked_id, p.alias, p.avatar_url, b.created_at
     from public.user_blocks b
     left join public.profiles p on p.id = b.blocked_id
    where b.blocker_id = auth.uid()
