@@ -64,7 +64,8 @@ export function useProfiles(q?: string, network: NetworkKind = "lived_experience
         city: p.city ?? "",
         country: p.country ?? "",
         distanceKm: 0,
-        matchPct: Math.floor(60 + Math.random() * 40), // TODO: real matching algorithm
+        // No real matching yet. Carers never see a made-up figure; lived experience keeps the old placeholder for now.
+        matchPct: network === "carers" ? null : Math.floor(60 + Math.random() * 40), // TODO: real matching algorithm
         descent: p.descent ?? [],
         experienceTags: network === "carers"
           ? ((one(p.presence_carers) as any)?.carer_tags ?? []).map((id: string) => labelFor(CARER_TAGS, id)).filter(Boolean)

@@ -14,6 +14,11 @@ import { Button } from "@/components/ui/Button";
 type Sort = "mix" | "location" | "match";
 type View = "cards" | "list" | "mosaic";
 
+/** "City, Country", or just whichever one is set. */
+function place(p: { city?: string | null; country?: string | null }) {
+  return [p.city, p.country].filter(Boolean).join(", ");
+}
+
 export default function NetworkPage() {
   const [q, setQ] = React.useState("");
   const [sort, setSort] = React.useState<Sort>("mix");
@@ -34,6 +39,11 @@ export default function NetworkPage() {
     if (sort === "match") l.sort((a, b) => (b.matchPct ?? 0) - (a.matchPct ?? 0));
     return l;
   }, [profiles, sort]);
+
+  // Only offer "match" when there are match figures to sort by (never for carers)
+  const hasMatch = profiles.some((p) => p.matchPct != null);
+  React.useEffect(() => { if (!hasMatch && sort === "match") setSort("mix"); }, [hasMatch, sort]);
+  const Motif = network === "carers" ? Ubuntu : Sankofa;
 
   return (
     <div>
@@ -83,10 +93,10 @@ export default function NetworkPage() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink3">
-          {isLoading ? "Loading…" : `${list.length} people · sorted by ${sort}`}
+          {isLoading ? "Loading…" : `${list.length} ${list.length === 1 ? "person" : "people"} · sorted by ${sort}`}
         </p>
         <div className="flex items-center gap-2">
-          <SortPicker sort={sort} setSort={setSort} />
+          <SortPicker sort={sort} setSort={setSort} options={hasMatch ? ["mix", "location", "match"] : ["mix", "location"]} />
           <ViewPicker view={view} setView={setView} />
         </div>
       </div>
@@ -115,14 +125,14 @@ export default function NetworkPage() {
             <Link key={p.id} href={`/profile/${p.id}`}
               className="aspect-[3/4] rounded-lg p-4 flex flex-col justify-between text-bone overflow-hidden relative"
               style={{ background: p.avatarColor }}>
-              <div className="absolute -bottom-3 -right-3 opacity-20"><Sankofa size={120} /></div>
+              <div className="absolute -bottom-3 -right-3 opacity-20"><Motif size={120} /></div>
               <div className="relative">
-                <p className="font-mono text-[10px] tracking-widest opacity-70">{p.matchPct}% MATCH</p>
+                {p.matchPct != null && <p className="font-mono text-[10px] tracking-widest opacity-70">{p.matchPct}% MATCH</p>}
                 <h3 className="font-display text-2xl mt-1 leading-tight">{p.alias}</h3>
               </div>
               <div className="relative">
                 {p.prompt?.answer && <p className="text-xs opacity-80 line-clamp-3">"{p.prompt.answer}"</p>}
-                <p className="mt-2 text-[10px] font-mono opacity-70 uppercase">{p.city}, {p.country}</p>
+                <p className="mt-2 text-[10px] font-mono opacity-70 uppercase">{place(p)}</p>
               </div>
             </Link>
           ))}
@@ -131,7 +141,7 @@ export default function NetworkPage() {
 
       {!isLoading && list.length === 0 && (
         <div className="mt-12 mx-auto max-w-md text-center">
-          <div className="text-terracotta inline-block mb-3"><Sankofa size={40} /></div>
+          <div className="text-terracotta inline-block mb-3"><Motif size={40} /></div>
           {debouncedQ ? (
             <>
               <p className="font-display text-xl">No matches for "{debouncedQ}"</p>
@@ -154,10 +164,10 @@ export default function NetworkPage() {
   );
 }
 
-function SortPicker({ sort, setSort }: { sort: Sort; setSort: (s: Sort) => void }) {
+function SortPicker({ sort, setSort, options }: { sort: Sort; setSort: (s: Sort) => void; options: Sort[] }) {
   return (
     <div className="inline-flex rounded-md border border-line overflow-hidden text-sm">
-      {(["mix", "location", "match"] as Sort[]).map((v) => (
+      {options.map((v) => (
         <button key={v} onClick={() => setSort(v)}
           className={`px-3 py-1.5 capitalize ${sort === v ? "bg-ink text-bone" : "bg-bone hover:bg-ink/5"}`}>
           {v}
@@ -190,9 +200,11 @@ function NetworkCard({ p }: { p: any }) {
           <div className="min-w-0">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="font-display text-xl truncate">{p.alias}</h3>
-              <span className="text-[11px] font-mono text-terracotta whitespace-nowrap">{p.matchPct}% match</span>
+              {p.matchPct != null && (
+                <span className="text-[11px] font-mono text-terracotta whitespace-nowrap">{p.matchPct}% match</span>
+              )}
             </div>
-            <p className="text-xs text-ink3">{p.city}, {p.country}</p>
+            {place(p) && <p className="text-xs text-ink3">{place(p)}</p>}
           </div>
         </header>
         {p.prompt?.answer && (
@@ -217,11 +229,11 @@ function NetworkRow({ p }: { p: any }) {
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-2">
           <strong>{p.alias}</strong>
-          <span className="text-xs text-ink3">{p.city}, {p.country}</span>
+          <span className="text-xs text-ink3">{place(p)}</span>
         </div>
         {p.prompt?.answer && <p className="text-sm text-ink2 line-clamp-1">"{p.prompt.answer}"</p>}
       </div>
-      <span className="text-[11px] font-mono text-terracotta">{p.matchPct}%</span>
+      {p.matchPct != null && <span className="text-[11px] font-mono text-terracotta">{p.matchPct}%</span>}
     </li>
   );
 }
