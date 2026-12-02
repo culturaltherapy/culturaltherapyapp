@@ -1,6 +1,6 @@
 -- supabase/tests/phase1_prompts_owner.sql
 --
--- Checks migration 036 (who can read profile prompts).
+-- Checks migration 036 (who can read prompts, lived experience tags and diagnosis).
 --
 -- HOW TO READ THE RESULT
 -- Paste the whole file into the Supabase SQL Editor and click Run.
@@ -48,6 +48,11 @@ begin
   on conflict (user_id, network) do update set status = 'active', onboarding_completed_at = now();
   insert into public.profile_prompts (user_id, prompt_id, question, answer, visibility, network)
   values (b, '__test_le', '__test question', '__test answer', 'public', 'lived_experience');
+  insert into public.presence_lived_experience (user_id, experience_tags) values (b, '{__test_tag}')
+  on conflict (user_id) do update set experience_tags = '{__test_tag}';
+  insert into public.lived_experience_diagnosis (user_id, diagnosis, diagnosis_visibility)
+  values (b, '__test', 'public')
+  on conflict (user_id) do update set diagnosis = '__test', diagnosis_visibility = 'public';
 
   -- C has a public lived experience prompt, and A blocks C
   insert into public.profile_prompts (user_id, prompt_id, question, answer, visibility, network)
@@ -62,6 +67,20 @@ begin
   results := results || case when n = 0
     then E'\nPASS 1: a lived experience prompt from someone no longer in that network is hidden'
     else E'\nFAIL 1: a lived experience prompt from a non-member is still readable' end;
+
+  select count(*) into n from public.presence_lived_experience where user_id = b;
+  results := results || case when n = 0
+    then E'
+PASS 1b: lived experience tags of someone no longer in that network are hidden'
+    else E'
+FAIL 1b: lived experience tags of a non-member are still readable' end;
+
+  select count(*) into n from public.lived_experience_diagnosis where user_id = b;
+  results := results || case when n = 0
+    then E'
+PASS 1c: a public diagnosis of someone no longer in that network is hidden'
+    else E'
+FAIL 1c: a diagnosis of a non-member is still readable' end;
 
   select count(*) into n from public.profile_prompts where user_id = c and prompt_id = '__test_c';
   results := results || case when n = 0
