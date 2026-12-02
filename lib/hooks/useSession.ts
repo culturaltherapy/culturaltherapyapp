@@ -3,6 +3,7 @@ import * as React from "react";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/supabase/types";
 import { PRESENCE_EMBED, flattenPresence, saveLivedExperiencePresence } from "@/lib/presence";
+import { draftBelongsTo } from "@/lib/localDrafts";
 
 type SessionState = {
   userId: string | null;
@@ -34,9 +35,13 @@ export function useSession(): SessionState {
 
       // Flush any pending onboarding data saved before email confirmation
       const pending = localStorage.getItem("ct_pending_profile");
-      if (pending) {
+      // Only apply it to the account that made it; anyone else's is discarded
+      const pendingDraft = (() => { try { return pending ? JSON.parse(pending) : null; } catch { return null; } })();
+      if (pending && !draftBelongsTo(pendingDraft, session.user.id)) {
+        localStorage.removeItem("ct_pending_profile");
+      } else if (pending) {
         try {
-          const s = JSON.parse(pending);
+          const s = pendingDraft;
           await supa.from("profiles").upsert({
             id: session.user.id,
             alias: s.alias?.trim() || null,

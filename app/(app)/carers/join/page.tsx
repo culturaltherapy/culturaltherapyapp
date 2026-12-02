@@ -14,6 +14,7 @@ import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { useSession } from "@/lib/hooks/useSession";
 import { useAppFlag } from "@/lib/hooks/useAppFlag";
 import { useActiveNetwork } from "@/lib/networks";
+import { draftBelongsTo } from "@/lib/localDrafts";
 import { validateMeaningful, getPromptValidationRule, defaultPromptVisibility } from "@/lib/validation";
 import { carerPromptLibrary, carerCodeOfConduct, CARER_COC_VERSION } from "@/lib/carers/content";
 import {
@@ -42,24 +43,30 @@ export default function JoinCarersPage() {
   const [saving, setSaving] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
 
-  // Restore a half-finished draft; prefill birth year from the profile
+  // Restore a half-finished draft, but only this account's; prefill birth year from the profile
+  const [restored, setRestored] = React.useState(false);
   React.useEffect(() => {
+    if (!userId || restored) return;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
+      const d = raw ? JSON.parse(raw) : null;
+      if (d && draftBelongsTo(d, userId)) {
         setCarer({ ...EMPTY_CARER, ...(d.carer ?? {}) });
         setOptIns({ ...EMPTY_OPTINS, ...(d.optIns ?? {}) });
         if (typeof d.i === "number") setI(Math.min(STEPS.length - 1, Math.max(0, d.i)));
+      } else if (d) {
+        localStorage.removeItem(DRAFT_KEY);
       }
     } catch {}
-  }, []);
+    setRestored(true);
+  }, [userId, restored]);
   React.useEffect(() => {
     if ((profile as any)?.birth_year && !birthYear) setBirthYear(String((profile as any).birth_year));
   }, [profile, birthYear]);
   React.useEffect(() => {
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ carer, optIns, i })); } catch {}
-  }, [carer, optIns, i]);
+    if (!restored || !userId) return;
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ carer, optIns, i, ownerId: userId })); } catch {}
+  }, [carer, optIns, i, restored, userId]);
 
   const step = STEPS[i];
   const canContinue = (() => {

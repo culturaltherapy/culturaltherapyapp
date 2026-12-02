@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/Modal";
 import { queueAccountEmail } from "@/lib/email-queue";
 import { NetworkSettings } from "@/components/settings/NetworkSettings";
 import { BlockedMembers } from "@/components/settings/BlockedMembers";
+import { clearLocalDrafts } from "@/lib/localDrafts";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -39,6 +40,7 @@ export default function SettingsPage() {
 
   async function signOut() {
     const supa = getSupabaseBrowser();
+    clearLocalDrafts();
     if (supa) await supa.auth.signOut();
     router.push("/signin");
   }
@@ -251,6 +253,7 @@ function DeactivateAccount({ userId, email, deactivatedAt }: {
       }
 
       if (!isDeactivated) {
+        clearLocalDrafts();
         await supa.auth.signOut();
         router.push("/");
       } else {

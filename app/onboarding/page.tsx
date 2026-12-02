@@ -45,6 +45,7 @@ import {
   type CarerDraft, type OptIns,
 } from "./carer-steps";
 import { StepHeader } from "./ui";
+import { clearLocalDrafts, draftBelongsTo } from "@/lib/localDrafts";
 
 type State = {
   realName: string;
@@ -142,40 +143,78 @@ export default function Onboarding() {
   const STEP_KEY = "ct_onboarding_step_v2";        // step id, e.g. "prompts"
   const LEGACY_STEP_KEY = "ct_onboarding_step_v1"; // step number from before paths
   const restoredRef = React.useRef(false);
+  // The account this browser draft belongs to. A draft is only restored for
+  // the account that made it, so on a shared device the next person to sign
+  // up never sees (or saves) the previous person's details.
+  const [ownerId, setOwnerId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (restoredRef.current) return;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        setS((prev) => ({
-          ...prev,
-          ...saved,
-          joiningAs: saved.joiningAs ?? "le",
-          carer: { ...EMPTY_CARER, ...(saved.carer ?? {}) },
-          optIns: { ...EMPTY_OPTINS, ...(saved.optIns ?? {}) },
-        }));
+    let cancelled = false;
+    (async () => {
+      const supa = getSupabaseBrowser();
+      let uid: string | null = null;
+      if (supa) {
+        const { data: { session } } = await supa.auth.getSession();
+        uid = session?.user?.id ?? null;
       }
-      const savedStep = localStorage.getItem(STEP_KEY);
-      const legacyStep = localStorage.getItem(LEGACY_STEP_KEY);
-      if (savedStep && savedStep !== "account") {
-        setStepId(savedStep as StepId);
-      } else if (legacyStep) {
-        const n = parseInt(legacyStep, 10);
-        if (Number.isFinite(n) && n >= 1 && n < LEGACY_STEP_IDS.length) setStepId(LEGACY_STEP_IDS[n]);
-      }
-    } catch {}
-    restoredRef.current = true;
+      if (cancelled) return;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const saved = raw ? JSON.parse(raw) : null;
+        // Mock mode has no accounts, so a draft there is always yours
+        const mine = !supa || draftBelongsTo(saved, uid);
+        if (!mine) {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(STEP_KEY);
+          localStorage.removeItem(LEGACY_STEP_KEY);
+        } else {
+          if (saved) {
+            const { ownerId: _owner, ...rest } = saved;
+            setS((prev) => ({
+              ...prev,
+              ...rest,
+              joiningAs: rest.joiningAs ?? "le",
+              carer: { ...EMPTY_CARER, ...(rest.carer ?? {}) },
+              optIns: { ...EMPTY_OPTINS, ...(rest.optIns ?? {}) },
+            }));
+          }
+          const savedStep = localStorage.getItem(STEP_KEY);
+          const legacyStep = localStorage.getItem(LEGACY_STEP_KEY);
+          if (savedStep && savedStep !== "account") {
+            setStepId(savedStep as StepId);
+          } else if (legacyStep) {
+            const n = parseInt(legacyStep, 10);
+            if (Number.isFinite(n) && n >= 1 && n < LEGACY_STEP_IDS.length) setStepId(LEGACY_STEP_IDS[n]);
+          }
+        }
+      } catch {}
+      setOwnerId(uid);
+      restoredRef.current = true;
+    })();
+    return () => { cancelled = true; };
   }, []);
 
-  // Save state to localStorage on every change after restore
+  // Keep the owner up to date when someone signs up or in on this page
+  React.useEffect(() => {
+    const supa = getSupabaseBrowser();
+    if (!supa) return;
+    const { data } = supa.auth.onAuthStateChange((_event, session) => {
+      setOwnerId(session?.user?.id ?? null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  // Save state to localStorage on every change after restore. Only a signed-in
+  // person's draft is kept, and it's labelled with their account.
   React.useEffect(() => {
     if (!restoredRef.current) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+      if (ownerId || !getSupabaseBrowser()) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, ownerId }));
+      }
     } catch {}
-  }, [s]);
+  }, [s, ownerId]);
 
   // Save step too
   React.useEffect(() => {
@@ -546,7 +585,8 @@ export default function Onboarding() {
       }
 
       // No Supabase or no session — stash to localStorage, send to sign-in
-      localStorage.setItem("ct_pending_profile", JSON.stringify(s));
+      // Labelled with the account, so it's only ever applied to that account
+      localStorage.setItem("ct_pending_profile", JSON.stringify({ ...s, ownerId }));
       setSaving(false);
       // If not signed in, send them to sign in so they can complete the save
       router.push("/signin?next=/home&reason=onboarding");
@@ -678,6 +718,7 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
           <button
             onClick={async () => {
               const supa = getSupabaseBrowser();
+              clearLocalDrafts();
               if (supa) await supa.auth.signOut();
               window.location.reload();
             }}

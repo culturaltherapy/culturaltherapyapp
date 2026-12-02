@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { clearLocalDrafts } from "@/lib/localDrafts";
 
 export function UserMenu({
   alias,
@@ -31,6 +32,7 @@ export function UserMenu({
 
   async function signOut() {
     const supa = getSupabaseBrowser();
+    clearLocalDrafts();
     if (supa) await supa.auth.signOut();
     router.push("/signin");
   }
