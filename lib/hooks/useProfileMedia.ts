@@ -53,11 +53,13 @@ export function inferContentType(file: { type: string; name: string }): string {
  * and no resume on a flaky network. We use TUS for all uploads now so the
  * code path is consistent.
  */
-function tusUpload(
+export function tusUpload(
   file: File,
   path: string,
   accessToken: string,
   onProgress?: (pct: number) => void,
+  bucket: string = "profile-media",
+  contentType?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const upload = new TusUpload(file, {
@@ -71,9 +73,9 @@ function tusUpload(
       removeFingerprintOnSuccess: true,
       chunkSize: TUS_CHUNK_SIZE,
       metadata: {
-        bucketName: "profile-media",
+        bucketName: bucket,
         objectName: path,
-        contentType: inferContentType(file),
+        contentType: contentType ?? inferContentType(file),
         cacheControl: "3600",
       },
       onError: (err) => reject(err),

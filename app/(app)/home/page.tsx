@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useIsModerator } from "@/lib/hooks/useIsModerator";
 import { useModerationQueue } from "@/lib/hooks/useModerationQueue";
 import { useMyNetworks } from "@/lib/networks";
+import { useCoproAvailable } from "@/components/copro/shared";
 
 export default function HomePage() {
   const router = useRouter();
@@ -164,6 +165,8 @@ export default function HomePage() {
           )}
         </aside>
       </section>
+
+      <CoproCard />
 
       {/* Discussions + Quick start */}
       <section className="mt-6 grid lg:grid-cols-2 gap-5">
@@ -394,6 +397,24 @@ function ModeratorCard() {
           </Link>
         </div>
       </article>
+    </section>
+  );
+}
+
+/** Entry point to co-production spaces (shown once they're available to this member). */
+function CoproCard() {
+  const { available } = useCoproAvailable("lived_experience");
+  if (!available) return null;
+  return (
+    <section className="mt-6">
+      <Link href="/coproduce" className="surface p-5 flex items-center justify-between gap-4 hover:border-ink3 transition">
+        <span>
+          <span className="eyebrow block">Co-production spaces</span>
+          <strong className="font-display text-2xl block mt-1">Make peer support together</strong>
+          <span className="text-sm text-ink2 block mt-1">Share knowledge, gather documents and shape guidance with people who've lived it.</span>
+        </span>
+        <span className="text-terracotta shrink-0" aria-hidden>→</span>
+      </Link>
     </section>
   );
 }

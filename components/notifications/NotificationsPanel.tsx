@@ -158,6 +158,12 @@ function describe(n: Notification): string {
       return `🚨 filed a CRISIS-severity report — needs attention now`;
     case "mod_call_missed":
       return `tried to call you — moderator outreach`;
+    case "copro_request_received":
+      return `asked to join ${n.payload?.space_title ?? "your co-production space"}`;
+    case "copro_invitation":
+      return `invited you to ${n.payload?.space_title ?? "a co-production space"}`;
+    case "copro_accepted":
+      return `welcomed you into ${n.payload?.space_title ?? "the co-production space"}`;
     default:
       return "did something";
   }
@@ -192,6 +198,11 @@ function linkFor(n: Notification): string | null {
     case "mod_call_missed":
       // We don't have a dedicated "missed calls" inbox yet — link to home
       return "/home";
+    case "copro_request_received":
+      return n.ref_id ? `/coproduce/${n.ref_id}?tab=members` : "/coproduce";
+    case "copro_invitation":
+    case "copro_accepted":
+      return n.ref_id ? `/coproduce/${n.ref_id}` : "/coproduce";
     default:
       return null;
   }

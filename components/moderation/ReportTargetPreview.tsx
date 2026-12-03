@@ -86,6 +86,34 @@ async function fetchTarget(table: string, id: string): Promise<Preview | null> {
   if (!supa) return null;
 
   switch (table) {
+    case "copro_spaces": {
+      const { data } = await (supa as any)
+        .from("copro_spaces").select("title, purpose, created_by").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.created_by);
+      return { eyebrow: "Co-production space", title: data.title, body: data.purpose ?? "", byline: by ? `@${by}` : undefined };
+    }
+    case "copro_threads": {
+      const { data } = await (supa as any)
+        .from("copro_threads").select("title, body, author_id").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.author_id);
+      return { eyebrow: "Co-production discussion", title: data.title, body: data.body ?? "", byline: by ? `@${by}` : undefined };
+    }
+    case "copro_replies": {
+      const { data } = await (supa as any)
+        .from("copro_replies").select("body, author_id").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.author_id);
+      return { eyebrow: "Co-production reply", body: data.body, byline: by ? `@${by}` : undefined };
+    }
+    case "copro_documents": {
+      const { data } = await (supa as any)
+        .from("copro_documents").select("title, description, uploaded_by").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.uploaded_by);
+      return { eyebrow: "Co-production document", title: data.title, body: data.description ?? "", byline: by ? `@${by}` : undefined };
+    }
     case "posts": {
       const { data } = await (supa as any)
         .from("posts")

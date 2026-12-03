@@ -2,7 +2,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 
-export type AppFlag = "carers_network_enabled" | "bridges_enabled" | "cross_discovery_enabled";
+export type AppFlag =
+  | "carers_network_enabled"
+  | "bridges_enabled"
+  | "cross_discovery_enabled"
+  | "coproduction_enabled"
+  | "coproduction_carers_enabled";
 
 /**
  * Reads a feature switch from app_config (migration 031). Switches default to

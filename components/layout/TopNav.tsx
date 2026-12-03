@@ -13,6 +13,7 @@ import { useUnreadCount } from "@/lib/hooks/useNotifications";
 import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { NetworkSwitcher } from "@/components/layout/NetworkSwitcher";
+import { useCoproAvailable } from "@/components/copro/shared";
 import { useActiveNetwork, NETWORK_LABEL, NETWORK_HOME, type NetworkKind } from "@/lib/networks";
 
 function navItemsFor(network: NetworkKind) {
@@ -37,7 +38,10 @@ export function TopNav() {
   const isModerator = useIsModerator();
   const [notifOpen, setNotifOpen] = React.useState(false);
   const { network, isDual } = useActiveNetwork();
-  const baseNavItems = navItemsFor(network);
+  const { available: coproAvailable } = useCoproAvailable(network);
+  const baseNavItems = coproAvailable
+    ? [...navItemsFor(network), { href: "/coproduce", label: "Co-produce" }]
+    : navItemsFor(network);
 
   // Moderators get an extra nav item linking straight to the queue
   const navItems = isModerator

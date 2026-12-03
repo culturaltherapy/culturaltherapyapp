@@ -24,6 +24,10 @@ import { useReportAuthor } from "@/lib/hooks/useReportAuthor";
 // Tables that mod_hide_content() supports. Used to decide whether to show
 // the "Hide / Restore" button for a given report row.
 const HIDEABLE_TABLES = new Set([
+  "copro_spaces",
+  "copro_threads",
+  "copro_replies",
+  "copro_documents",
   "posts",
   "post_comments",
   "profile_prompts",
@@ -348,6 +352,7 @@ function ReportRow({ r }: { r: ModReport }) {
 function canonicalHrefFor(r: ModReport): string | null {
   if (r.target_kind === "profile") return `/profile/${r.target_id}`;
   if (r.target_table === "discussion_posts") return `/discussions/${r.target_id}`;
+  if (r.target_table === "copro_spaces") return `/coproduce/${r.target_id}`;
   if (r.target_kind === "thread" || r.target_table === "dm_threads") return `/messages/${r.target_id}`;
   // For wall posts / comments / media / prompts we don't have direct deep
   // links to a single row yet. The reporter's notes + the audit trail give

@@ -18,7 +18,10 @@ export type NotificationKind =
   | "prompt_like"
   | "report_received"
   | "report_crisis"
-  | "mod_call_missed";
+  | "mod_call_missed"
+  | "copro_request_received"
+  | "copro_invitation"
+  | "copro_accepted";
 
 export type Notification = {
   id: string;
