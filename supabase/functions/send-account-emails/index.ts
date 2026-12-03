@@ -335,7 +335,23 @@ function escapeHtml(s: string): string {
     .replaceAll('"', "&quot;");
 }
 
+// The app calls this function from the browser (supabase.functions.invoke),
+// which sends a CORS preflight first. Without these headers the browser blocks
+// the call and queued emails are never sent.
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  const res = await handle(req);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) res.headers.set(k, v);
+  return res;
+});
+
+async function handle(_req: Request): Promise<Response> {
   if (!RESEND_API_KEY || !SUPABASE_URL || !SERVICE_ROLE_KEY) {
     return new Response(
       JSON.stringify({ error: "Missing RESEND_API_KEY / SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY" }),
@@ -422,4 +438,4 @@ Deno.serve(async (req: Request) => {
   return new Response(JSON.stringify({ processed: emails.length, sent, failures }), {
     headers: { "content-type": "application/json" },
   });
-});
+}

@@ -51,6 +51,13 @@ export class SupabaseYjsProvider {
 
   connect() {
     this.onStatus?.("connecting");
+    // Supabase reuses a channel with the same topic; clear any left over from a
+    // previous visit to this note so we never add listeners to a running one.
+    for (const topic of [`copro-note:${this.noteId}`, `copro-note-aware:${this.noteId}`]) {
+      for (const ch of this.supa.getChannels?.() ?? []) {
+        if (ch.topic === `realtime:${topic}`) this.supa.removeChannel(ch);
+      }
+    }
     this.doc.on("update", this.onDocUpdate);
     this.awareness.on("update", this.onAwarenessUpdate);
 
