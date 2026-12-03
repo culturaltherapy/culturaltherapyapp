@@ -26,6 +26,7 @@ import { TagPicker } from "@/components/ui/TagPicker";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { validateMeaningful, validateShortLabel, defaultPromptVisibility, getPromptValidationRule } from "@/lib/validation";
 import { useMyNetworks, type NetworkKind } from "@/lib/networks";
+import { ACADEMY_VISIBLE } from "@/lib/features";
 import { useCarerPresence, useSaveCarerPresence, type CarerPresence } from "@/lib/hooks/useCarerPresence";
 import {
   carerPromptLibrary, carerAnswerNudge, CARER_TAGS, CARING_STATUS_OPTIONS, RELATIONSHIP_OPTIONS,
@@ -890,10 +891,16 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
         {!canAcceptCalls ? (
           <div className="rounded-md bg-ochre/10 border border-ochre/30 px-3 py-3 text-sm">
             <p className="text-ink2">
-              To turn these on, complete the{" "}
-              <Link href="/academy" className="text-terracotta hover:underline">Peer Support Academy</Link>.
-              Once you're accredited, you'll be able to accept voice and video
-              calls from members you've connected with.
+              {ACADEMY_VISIBLE ? (
+                <>
+                  To turn these on, complete the{" "}
+                  <Link href="/academy" className="text-terracotta hover:underline">Peer Support Academy</Link>.
+                  Once you're accredited, you'll be able to accept voice and video
+                  calls from members you've connected with.
+                </>
+              ) : (
+                <>Peer supporter accreditation isn't open yet. Once it is, accredited members will be able to accept voice and video calls from members they've connected with.</>
+              )}
             </p>
           </div>
         ) : (

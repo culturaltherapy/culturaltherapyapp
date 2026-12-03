@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/layout/Logo";
 import { Sankofa, Ubuntu, Dwennimmen, EyeOfHorus } from "@/components/motifs/Motifs";
 import { Button } from "@/components/ui/Button";
+import { ACADEMY_VISIBLE } from "@/lib/features";
 
 export default function Landing() {
   return (
@@ -66,19 +67,21 @@ export default function Landing() {
 
       {/* Three pillars */}
       <section className="border-t border-line bg-bone/40">
-        <div className="mx-auto max-w-shell px-4 sm:px-6 py-16 grid gap-8 sm:grid-cols-3">
+        <div className={`mx-auto max-w-shell px-4 sm:px-6 py-16 grid gap-8 ${ACADEMY_VISIBLE ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <Pillar
             icon={<Sankofa size={48} />}
             kicker="Lived Experience Network"
             title="People who get it."
             body="Discovery built around cultural and lived-experience match. Not friends. Tribe."
           />
-          <Pillar
-            icon={<Dwennimmen size={48} />}
-            kicker="Peer Support Academy"
-            title="Train the way you wish you'd been trained."
-            body="Accredited courses on listening, scope, ethics, and culturally-rooted care."
-          />
+          {ACADEMY_VISIBLE && (
+            <Pillar
+              icon={<Dwennimmen size={48} />}
+              kicker="Peer Support Academy"
+              title="Train the way you wish you'd been trained."
+              body="Accredited courses on listening, scope, ethics, and culturally-rooted care."
+            />
+          )}
           <Pillar
             icon={<EyeOfHorus size={48} />}
             kicker="Discussions"

@@ -14,6 +14,7 @@ import { NotificationsPanel } from "@/components/notifications/NotificationsPane
 import { UserMenu } from "@/components/layout/UserMenu";
 import { NetworkSwitcher } from "@/components/layout/NetworkSwitcher";
 import { useCoproAvailable } from "@/components/copro/shared";
+import { ACADEMY_VISIBLE } from "@/lib/features";
 import { useActiveNetwork, NETWORK_LABEL, NETWORK_HOME, type NetworkKind } from "@/lib/networks";
 
 function navItemsFor(network: NetworkKind) {
@@ -24,7 +25,7 @@ function navItemsFor(network: NetworkKind) {
     { href: "/messages",    label: "Messages" },
     { href: "/tribes",      label: "My Tribe" },
     { href: "/discussions", label: "Discussions" },
-    { href: "/academy",     label: "Academy" },
+    ...(ACADEMY_VISIBLE ? [{ href: "/academy", label: "Academy" }] : []),
   ];
 }
 

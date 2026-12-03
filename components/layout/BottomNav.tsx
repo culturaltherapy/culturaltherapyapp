@@ -6,6 +6,8 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
 import { useIsModerator } from "@/lib/hooks/useIsModerator";
 import { useActiveNetwork, NETWORK_HOME } from "@/lib/networks";
+import { useCoproAvailable } from "@/components/copro/shared";
+import { ACADEMY_VISIBLE } from "@/lib/features";
 
 type Item = { href: string; label: string; icon: IconName };
 
@@ -15,15 +17,22 @@ const baseItems: Item[] = [
   { href: "/messages",    label: "Messages", icon: "message" },
   { href: "/tribes",      label: "Tribe",    icon: "shield" },
   { href: "/discussions", label: "Discuss",  icon: "message" },
-  { href: "/academy",     label: "Academy",  icon: "book" },
 ];
+
+const academyItem: Item = { href: "/academy", label: "Academy", icon: "book" };
+const coproItem: Item = { href: "/coproduce", label: "Co-produce", icon: "users" };
 
 export function BottomNav() {
   const pathname = usePathname();
   const isModerator = useIsModerator();
   const { network } = useActiveNetwork();
 
-  const networkItems = baseItems.map((it) => it.href === "/home" ? { ...it, href: NETWORK_HOME[network] } : it);
+  const { available: coproAvailable } = useCoproAvailable(network);
+  const lastItem = ACADEMY_VISIBLE ? academyItem : coproAvailable ? coproItem : null;
+  const networkItems = [
+    ...baseItems.map((it) => it.href === "/home" ? { ...it, href: NETWORK_HOME[network] } : it),
+    ...(lastItem ? [lastItem] : []),
+  ];
   const items: Item[] = isModerator
     ? [...networkItems, { href: "/admin/moderation", label: "Mod", icon: "shield" }]
     : networkItems;

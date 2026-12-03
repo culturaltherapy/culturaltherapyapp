@@ -46,6 +46,7 @@ import {
 } from "./carer-steps";
 import { StepHeader } from "./ui";
 import { clearLocalDrafts, draftBelongsTo } from "@/lib/localDrafts";
+import { ACADEMY_VISIBLE } from "@/lib/features";
 
 type State = {
   realName: string;
@@ -1426,11 +1427,13 @@ function StepDone({ s, onFinish, saving, saveErr }: {
           <h3 className="font-display text-xl mt-1">Find your Tribe</h3>
           <p className="text-ink2 text-sm mt-1">Browse the network and send your first request.</p>
         </Link>
-        <Link href="/academy" className="surface p-5 hover:shadow-soft transition">
-          <p className="eyebrow">Or learn first</p>
-          <h3 className="font-display text-xl mt-1">Open the Academy</h3>
-          <p className="text-ink2 text-sm mt-1">Train as a peer supporter, in your own time.</p>
-        </Link>
+        {ACADEMY_VISIBLE && (
+          <Link href="/academy" className="surface p-5 hover:shadow-soft transition">
+            <p className="eyebrow">Or learn first</p>
+            <h3 className="font-display text-xl mt-1">Open the Academy</h3>
+            <p className="text-ink2 text-sm mt-1">Train as a peer supporter, in your own time.</p>
+          </Link>
+        )}
       </div>
 
       {saveErr && (
