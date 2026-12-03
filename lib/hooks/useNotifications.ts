@@ -21,7 +21,8 @@ export type NotificationKind =
   | "mod_call_missed"
   | "copro_request_received"
   | "copro_invitation"
-  | "copro_accepted";
+  | "copro_accepted"
+  | "copro_decision_open";
 
 export type Notification = {
   id: string;

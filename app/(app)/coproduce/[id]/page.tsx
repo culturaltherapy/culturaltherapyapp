@@ -17,10 +17,13 @@ import { CoproMotif, useCoproAvailable, ROLE_LABEL } from "@/components/copro/sh
 import { DiscussionsTab } from "@/components/copro/DiscussionsTab";
 import { DocumentsTab } from "@/components/copro/DocumentsTab";
 import { MembersTab } from "@/components/copro/MembersTab";
+import { DecisionsTab } from "@/components/copro/DecisionsTab";
+import { useCoproDecisions } from "@/lib/hooks/useCoproKnowledge";
+import { useSession } from "@/lib/hooks/useSession";
 
-const TABS = ["overview", "discussions", "documents", "members"] as const;
+const TABS = ["overview", "discussions", "documents", "decisions", "members"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", discussions: "Discussions", documents: "Documents", members: "Members" };
+const TAB_LABEL: Record<Tab, string> = { overview: "Overview", discussions: "Discussions", documents: "Documents", decisions: "Decisions", members: "Members" };
 
 export default function CoproSpacePage() {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +34,12 @@ export default function CoproSpacePage() {
   const { available, loading } = useCoproAvailable(network);
   const initial = (search.get("tab") as Tab) ?? "overview";
   const [tab, setTab] = React.useState<Tab>(TABS.includes(initial) ? initial : "overview");
+  const openItemId = search.get("item");
+  // Following a link changes ?tab=…&item=…; keep the open tab in step
+  React.useEffect(() => {
+    const t = search.get("tab") as Tab | null;
+    if (t && TABS.includes(t)) setTab(t);
+  }, [search]);
 
   function choose(t: Tab) {
     setTab(t);
@@ -83,8 +92,9 @@ export default function CoproSpacePage() {
           </nav>
           <div className="mt-6">
             {tab === "overview" && <Overview space={space} onGo={choose} />}
-            {tab === "discussions" && <DiscussionsTab space={space} />}
-            {tab === "documents" && <DocumentsTab space={space} />}
+            {tab === "discussions" && <DiscussionsTab space={space} openItemId={openItemId} />}
+            {tab === "documents" && <DocumentsTab space={space} openItemId={openItemId} />}
+            {tab === "decisions" && <DecisionsTab space={space} openItemId={openItemId} />}
             {tab === "members" && <MembersTab space={space} />}
           </div>
         </>
@@ -139,6 +149,12 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
   const { data: members = [] } = useCoproMembers(space.id);
   const { data: threads = [] } = useCoproThreads(space.id);
   const { data: docs = [] } = useCoproDocuments(space.id);
+  const { data: decisions = [] } = useCoproDecisions(space.id);
+  const { userId } = useSession();
+  const canRespond = space.myRole === "facilitator" || space.myRole === "contributor";
+  const awaiting = canRespond
+    ? decisions.filter((d) => d.status === "open" && !d.responses.some((r) => r.user_id === userId))
+    : [];
   const facilitators = members.filter((m) => m.role === "facilitator");
   const isFacilitator = space.myRole === "facilitator";
   const [editing, setEditing] = React.useState(false);
@@ -146,6 +162,12 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="space-y-6">
+        {awaiting.length > 0 && (
+          <button onClick={() => onGo("decisions")} className="w-full text-left rounded-lg border border-ochre/40 bg-ochre/10 px-4 py-3 text-sm">
+            <strong>{awaiting.length} {awaiting.length === 1 ? "decision needs" : "decisions need"} your response</strong>
+            <span className="block text-ink2">{awaiting.map((d) => d.title).join(" · ")}</span>
+          </button>
+        )}
         <section className="surface p-5">
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-display text-xl">Purpose</h2>
@@ -193,7 +215,7 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
         </div>
         <div className="surface p-4 text-sm text-ink2 space-y-2">
           <p className="eyebrow">Coming next</p>
-          <p>Linking and corroborating, decisions, shared live notes and meetings will be added to this space in later phases.</p>
+          <p>Shared live notes and video meetings (with breakout rooms) will be added to this space next.</p>
         </div>
       </aside>
     </div>

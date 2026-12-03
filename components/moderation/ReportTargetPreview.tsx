@@ -114,6 +114,27 @@ async function fetchTarget(table: string, id: string): Promise<Preview | null> {
       const by = await aliasFor(data.uploaded_by);
       return { eyebrow: "Co-production document", title: data.title, body: data.description ?? "", byline: by ? `@${by}` : undefined };
     }
+    case "copro_decisions": {
+      const { data } = await (supa as any)
+        .from("copro_decisions").select("title, proposal, created_by").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.created_by);
+      return { eyebrow: "Co-production decision", title: data.title, body: data.proposal, byline: by ? `@${by}` : undefined };
+    }
+    case "copro_decision_responses": {
+      const { data } = await (supa as any)
+        .from("copro_decision_responses").select("response, reason, user_id").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.user_id);
+      return { eyebrow: `Decision response · ${data.response}`, body: data.reason ?? "", byline: by ? `@${by}` : undefined };
+    }
+    case "copro_corroborations": {
+      const { data } = await (supa as any)
+        .from("copro_corroborations").select("kind, note, anchor_quote, created_by").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.created_by);
+      return { eyebrow: `Corroboration · ${data.kind}`, body: [data.note, data.anchor_quote && `"${data.anchor_quote}"`].filter(Boolean).join(" · "), byline: by ? `@${by}` : undefined };
+    }
     case "posts": {
       const { data } = await (supa as any)
         .from("posts")

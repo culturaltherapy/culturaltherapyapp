@@ -14,6 +14,7 @@ import {
   type CoproSpace, type CoproDocument, type CoproDocumentVersion,
 } from "@/lib/hooks/useCopro";
 import { formatBytes } from "@/components/copro/shared";
+import { KnowledgePanel } from "@/components/copro/KnowledgePanel";
 
 const KIND_LABEL = (mime: string) =>
   mime === "application/pdf" ? "PDF"
@@ -21,7 +22,7 @@ const KIND_LABEL = (mime: string) =>
   : mime.startsWith("image/") ? "Image"
   : "Text";
 
-export function DocumentsTab({ space }: { space: CoproSpace }) {
+export function DocumentsTab({ space, openItemId }: { space: CoproSpace; openItemId?: string | null }) {
   const { data: docs = [], isLoading } = useCoproDocuments(space.id);
   const canWrite = (space.myRole === "facilitator" || space.myRole === "contributor") && !space.archived_at;
   const [uploading, setUploading] = React.useState(false);
@@ -40,7 +41,7 @@ export function DocumentsTab({ space }: { space: CoproSpace }) {
         <p className="text-sm text-ink3">No documents yet.</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
-          {docs.map((d) => <DocCard key={d.id} space={space} doc={d} canWrite={canWrite} onOpen={(v) => setViewing({ doc: d, version: v })} />)}
+          {docs.map((d) => <DocCard key={d.id} space={space} doc={d} canWrite={canWrite} focused={d.id === openItemId} onOpen={(v) => setViewing({ doc: d, version: v })} />)}
         </ul>
       )}
 
@@ -50,9 +51,14 @@ export function DocumentsTab({ space }: { space: CoproSpace }) {
   );
 }
 
-function DocCard({ space, doc, canWrite, onOpen }: {
-  space: CoproSpace; doc: CoproDocument; canWrite: boolean; onOpen: (v: CoproDocumentVersion) => void;
+function DocCard({ space, doc, canWrite, focused, onOpen }: {
+  space: CoproSpace; doc: CoproDocument; canWrite: boolean; focused?: boolean; onOpen: (v: CoproDocumentVersion) => void;
 }) {
+  const [showKnowledge, setShowKnowledge] = React.useState(!!focused);
+  const ref = React.useRef<HTMLLIElement>(null);
+  React.useEffect(() => {
+    if (focused) { setShowKnowledge(true); ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  }, [focused]);
   const { userId } = useSession();
   const del = useDeleteCoproDocument();
   const upload = useUploadCoproDocument();
@@ -72,7 +78,7 @@ function DocCard({ space, doc, canWrite, onOpen }: {
   }
 
   return (
-    <li className="surface p-4 flex flex-col gap-2">
+    <li ref={ref} className={`surface p-4 flex flex-col gap-2 ${showKnowledge ? "sm:col-span-2" : ""} ${focused ? "ring-2 ring-terracotta/40" : ""}`}>
       <div className="flex items-start justify-between gap-2">
         <button onClick={() => latest && onOpen(latest)} className="text-left min-w-0" disabled={!latest}>
           <strong className="block text-ink truncate">{doc.title}</strong>
@@ -87,6 +93,9 @@ function DocCard({ space, doc, canWrite, onOpen }: {
       {doc.description && <p className="text-sm text-ink2 line-clamp-3">{doc.description}</p>}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {latest && <button onClick={() => onOpen(latest)} className="text-terracotta hover:underline">Open</button>}
+        <button onClick={() => setShowKnowledge((v) => !v)} className="text-ink2 hover:underline">
+          {showKnowledge ? "Hide links & corroboration" : "Links & corroboration"}
+        </button>
         {doc.versions.length > 1 && (
           <button onClick={() => setShowVersions((v) => !v)} className="text-ink2 hover:underline">
             {showVersions ? "Hide versions" : `Versions (${doc.versions.length})`}
@@ -110,6 +119,7 @@ function DocCard({ space, doc, canWrite, onOpen }: {
       </div>
       {progress !== null && <p className="text-xs text-ink3">Uploading… {Math.round(progress)}%</p>}
       {err && <p className="text-xs text-crisis">{err}</p>}
+      {showKnowledge && <KnowledgePanel space={space} itemType="document" itemId={doc.id} />}
       {showVersions && (
         <ul className="mt-1 border-t border-line pt-2 space-y-1">
           {doc.versions.map((v) => (

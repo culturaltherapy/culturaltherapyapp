@@ -164,6 +164,8 @@ function describe(n: Notification): string {
       return `invited you to ${n.payload?.space_title ?? "a co-production space"}`;
     case "copro_accepted":
       return `welcomed you into ${n.payload?.space_title ?? "the co-production space"}`;
+    case "copro_decision_open":
+      return `asked for your response: ${n.payload?.decision_title ?? "a decision"} (${n.payload?.space_title ?? "co-production"})`;
     default:
       return "did something";
   }
@@ -203,6 +205,8 @@ function linkFor(n: Notification): string | null {
     case "copro_invitation":
     case "copro_accepted":
       return n.ref_id ? `/coproduce/${n.ref_id}` : "/coproduce";
+    case "copro_decision_open":
+      return n.ref_id ? `/coproduce/${n.ref_id}?tab=decisions${n.payload?.decision_id ? `&item=${n.payload.decision_id}` : ""}` : "/coproduce";
     default:
       return null;
   }

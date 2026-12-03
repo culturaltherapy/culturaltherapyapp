@@ -7,16 +7,18 @@ import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { timeAgo } from "@/lib/utils";
+import { KnowledgePanel } from "@/components/copro/KnowledgePanel";
 import { useSession } from "@/lib/hooks/useSession";
 import {
   useCoproThreads, useCoproReplies, usePostCoproThread, usePostCoproReply, useDeleteCoproThread,
   type CoproSpace, type CoproThread,
 } from "@/lib/hooks/useCopro";
 
-export function DiscussionsTab({ space }: { space: CoproSpace }) {
+export function DiscussionsTab({ space, openItemId }: { space: CoproSpace; openItemId?: string | null }) {
   const { data: threads = [], isLoading } = useCoproThreads(space.id);
   const canWrite = (space.myRole === "facilitator" || space.myRole === "contributor") && !space.archived_at;
-  const [openId, setOpenId] = React.useState<string | null>(null);
+  const [openId, setOpenId] = React.useState<string | null>(openItemId ?? null);
+  React.useEffect(() => { if (openItemId) setOpenId(openItemId); }, [openItemId]);
   const open = threads.find((t) => t.id === openId) ?? null;
 
   if (open) return <ThreadView space={space} thread={open} canWrite={canWrite} onBack={() => setOpenId(null)} />;
@@ -124,7 +126,10 @@ function ThreadView({ space, thread, canWrite, onBack }: { space: CoproSpace; th
         )}
       </article>
 
-      <ul className="mt-4 space-y-3">
+      <KnowledgePanel space={space} itemType="thread" itemId={thread.id} />
+
+      <h3 className="font-display text-xl mt-6">Replies</h3>
+      <ul className="mt-3 space-y-3">
         {replies.map((r) => (
           <li key={r.id} className="surface p-4">
             <div className="flex items-start justify-between gap-3">
