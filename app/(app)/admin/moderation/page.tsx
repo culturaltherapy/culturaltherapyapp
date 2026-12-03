@@ -32,6 +32,7 @@ const HIDEABLE_TABLES = new Set([
   "copro_decision_responses",
   "copro_corroborations",
   "copro_links",
+  "copro_notes",
   "posts",
   "post_comments",
   "profile_prompts",

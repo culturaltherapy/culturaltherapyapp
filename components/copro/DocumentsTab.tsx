@@ -15,6 +15,7 @@ import {
 } from "@/lib/hooks/useCopro";
 import { formatBytes } from "@/components/copro/shared";
 import { KnowledgePanel } from "@/components/copro/KnowledgePanel";
+import { sanitizeHtml } from "@/lib/copro/sanitize";
 
 const KIND_LABEL = (mime: string) =>
   mime === "application/pdf" ? "PDF"
@@ -193,33 +194,6 @@ function UploadModal({ open, onClose, spaceId }: { open: boolean; onClose: () =>
   );
 }
 
-/**
- * Word documents are converted to HTML in the browser. A crafted file could
- * carry a harmful link, so keep only plain formatting: drop scripts, frames and
- * event handlers, and only allow http(s) and mailto links (opened in a new tab).
- */
-function sanitizeDocHtml(html: string): string {
-  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
-  const root = doc.body.firstElementChild as HTMLElement;
-  root.querySelectorAll("script, style, iframe, object, embed, link, meta, form, input, button").forEach((el) => el.remove());
-  root.querySelectorAll("*").forEach((el) => {
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      if (name.startsWith("on") || name === "style" || name === "srcdoc") el.removeAttribute(attr.name);
-    }
-    if (el.tagName === "A") {
-      const href = el.getAttribute("href") ?? "";
-      if (!/^(https?:|mailto:)/i.test(href.trim())) el.removeAttribute("href");
-      else { el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); }
-    }
-    if (el.tagName === "IMG") {
-      const src = el.getAttribute("src") ?? "";
-      if (!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(src)) el.remove();
-    }
-  });
-  return root.innerHTML;
-}
-
 /** Reads a document inside the app through a short-lived private link. */
 function Viewer({ doc, version, onClose }: { doc: CoproDocument; version: CoproDocumentVersion; onClose: () => void }) {
   const [url, setUrl] = React.useState<string | null>(null);
@@ -239,7 +213,7 @@ function Viewer({ doc, version, onClose }: { doc: CoproDocument; version: CoproD
           const buf = await (await fetch(signed)).arrayBuffer();
           const mammoth = await import("mammoth");
           const res = await mammoth.convertToHtml({ arrayBuffer: buf });
-          if (!cancelled) setHtml(sanitizeDocHtml(res.value));
+          if (!cancelled) setHtml(sanitizeHtml(res.value));
         } else if (isText) {
           const t = await (await fetch(signed)).text();
           if (!cancelled) setText(t);
@@ -273,7 +247,7 @@ function Viewer({ doc, version, onClose }: { doc: CoproDocument; version: CoproD
     >
       {err ? <p className="text-sm text-crisis">{err}</p>
         : html !== null ? (
-          // Converted and cleaned by sanitizeDocHtml above
+          // Converted, then cleaned by sanitizeHtml
           <div className="prose-sm max-w-none text-[15px] leading-relaxed [&_h1]:font-display [&_h1]:text-2xl [&_h2]:font-display [&_h2]:text-xl [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:border [&_td]:border [&_td]:p-1"
                dangerouslySetInnerHTML={{ __html: html }} />
         )

@@ -114,6 +114,13 @@ async function fetchTarget(table: string, id: string): Promise<Preview | null> {
       const by = await aliasFor(data.uploaded_by);
       return { eyebrow: "Co-production document", title: data.title, body: data.description ?? "", byline: by ? `@${by}` : undefined };
     }
+    case "copro_notes": {
+      const { data } = await (supa as any)
+        .from("copro_notes").select("title, content_text, created_by").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const by = await aliasFor(data.created_by);
+      return { eyebrow: "Co-production note", title: data.title, body: (data.content_text ?? "").slice(0, 600), byline: by ? `@${by}` : undefined };
+    }
     case "copro_decisions": {
       const { data } = await (supa as any)
         .from("copro_decisions").select("title, proposal, created_by").eq("id", id).maybeSingle();

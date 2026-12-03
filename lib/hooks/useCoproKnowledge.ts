@@ -5,8 +5,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { useCoproThreads, useCoproDocuments } from "@/lib/hooks/useCopro";
+import { useCoproNotes } from "@/lib/hooks/useCoproNotes";
 
-export type CoproItemType = "thread" | "reply" | "document" | "decision";
+export type CoproItemType = "thread" | "reply" | "document" | "decision" | "note";
 
 export type CoproLink = {
   id: string;
@@ -297,10 +298,12 @@ export function useCoproItemIndex(spaceId: string | undefined) {
   const { data: threads = [] } = useCoproThreads(spaceId);
   const { data: docs = [] } = useCoproDocuments(spaceId);
   const { data: decisions = [] } = useCoproDecisions(spaceId);
+  const { data: notes = [] } = useCoproNotes(spaceId);
   const items: CoproItemRef[] = [
     ...docs.map((d) => ({ type: "document" as const, id: d.id, title: d.title, mime: d.versions[0]?.mime })),
     ...threads.map((t) => ({ type: "thread" as const, id: t.id, title: t.title })),
     ...decisions.map((d) => ({ type: "decision" as const, id: d.id, title: d.title })),
+    ...notes.map((n) => ({ type: "note" as const, id: n.id, title: n.title })),
   ];
   const byKey = new Map(items.map((i) => [`${i.type}:${i.id}`, i]));
   return { items, get: (type: CoproItemType, id: string) => byKey.get(`${type}:${id}`) };
@@ -311,12 +314,14 @@ export const ITEM_TYPE_LABEL: Record<CoproItemType, string> = {
   reply: "Reply",
   document: "Document",
   decision: "Decision",
+  note: "Note",
 };
 
 /** Which tab an item opens in. */
-export const ITEM_TAB: Record<CoproItemType, "discussions" | "documents" | "decisions"> = {
+export const ITEM_TAB: Record<CoproItemType, "discussions" | "documents" | "decisions" | "notes"> = {
   thread: "discussions",
   reply: "discussions",
   document: "documents",
   decision: "decisions",
+  note: "notes",
 };

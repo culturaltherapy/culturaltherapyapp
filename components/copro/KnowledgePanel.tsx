@@ -241,7 +241,7 @@ function AddLink({ space, fromType, fromId, onClose, options }: {
     } catch (e: any) { setErr(e?.message ?? "We couldn't add that link."); }
   }
 
-  const groups: CoproItemRef["type"][] = ["document", "thread", "decision"];
+  const groups: CoproItemRef["type"][] = ["document", "note", "thread", "decision"];
   return (
     <Modal
       open

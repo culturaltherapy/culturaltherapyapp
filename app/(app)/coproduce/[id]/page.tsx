@@ -18,12 +18,14 @@ import { DiscussionsTab } from "@/components/copro/DiscussionsTab";
 import { DocumentsTab } from "@/components/copro/DocumentsTab";
 import { MembersTab } from "@/components/copro/MembersTab";
 import { DecisionsTab } from "@/components/copro/DecisionsTab";
+import { NotesTab } from "@/components/copro/NotesTab";
+import { useCoproNotes } from "@/lib/hooks/useCoproNotes";
 import { useCoproDecisions } from "@/lib/hooks/useCoproKnowledge";
 import { useSession } from "@/lib/hooks/useSession";
 
-const TABS = ["overview", "discussions", "documents", "decisions", "members"] as const;
+const TABS = ["overview", "discussions", "notes", "documents", "decisions", "members"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", discussions: "Discussions", documents: "Documents", decisions: "Decisions", members: "Members" };
+const TAB_LABEL: Record<Tab, string> = { overview: "Overview", discussions: "Discussions", notes: "Notes", documents: "Documents", decisions: "Decisions", members: "Members" };
 
 export default function CoproSpacePage() {
   const { id } = useParams<{ id: string }>();
@@ -93,6 +95,7 @@ export default function CoproSpacePage() {
           <div className="mt-6">
             {tab === "overview" && <Overview space={space} onGo={choose} />}
             {tab === "discussions" && <DiscussionsTab space={space} openItemId={openItemId} />}
+            {tab === "notes" && <NotesTab space={space} openItemId={openItemId} />}
             {tab === "documents" && <DocumentsTab space={space} openItemId={openItemId} />}
             {tab === "decisions" && <DecisionsTab space={space} openItemId={openItemId} />}
             {tab === "members" && <MembersTab space={space} />}
@@ -150,6 +153,7 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
   const { data: threads = [] } = useCoproThreads(space.id);
   const { data: docs = [] } = useCoproDocuments(space.id);
   const { data: decisions = [] } = useCoproDecisions(space.id);
+  const { data: notes = [] } = useCoproNotes(space.id);
   const { userId } = useSession();
   const canRespond = space.myRole === "facilitator" || space.myRole === "contributor";
   const awaiting = canRespond
@@ -194,6 +198,20 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
 
         <section>
           <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-xl">Recent notes</h2>
+            <button onClick={() => onGo("notes")} className="text-sm text-terracotta hover:underline">See all</button>
+          </div>
+          {notes.length === 0 ? <p className="mt-2 text-sm text-ink3">None yet.</p> : (
+            <ul className="mt-2 surface divide-y divide-line">
+              {notes.slice(0, 4).map((n) => (
+                <li key={n.id} className="px-4 py-2.5 text-sm"><strong>{n.title}</strong> <span className="text-ink3">· edited {timeAgo(n.updated_at)}</span></li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <div className="flex items-baseline justify-between">
             <h2 className="font-display text-xl">Recent documents</h2>
             <button onClick={() => onGo("documents")} className="text-sm text-terracotta hover:underline">See all</button>
           </div>
@@ -215,7 +233,7 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
         </div>
         <div className="surface p-4 text-sm text-ink2 space-y-2">
           <p className="eyebrow">Coming next</p>
-          <p>Shared live notes and video meetings (with breakout rooms) will be added to this space next.</p>
+          <p>Video meetings, with breakout rooms and notes beside the video, will be added to this space next.</p>
         </div>
       </aside>
     </div>
