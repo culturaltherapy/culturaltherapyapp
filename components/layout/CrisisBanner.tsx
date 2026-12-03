@@ -6,9 +6,10 @@ import { Ankh } from "@/components/motifs/Motifs";
 import { useCrisisResources } from "@/lib/hooks/useCrisisResources";
 import { useMyNetworks } from "@/lib/networks";
 import { ResourceList, CRISIS_COUNTRIES as COUNTRIES } from "./ResourceList";
+import { useCrisisPanel } from "@/lib/stores/crisis";
 
 export function CrisisBanner() {
-  const [open, setOpen] = React.useState(false);
+  const { open, setOpen } = useCrisisPanel();
   const [country, setCountry] = React.useState("GB");
   const { data: list = [] } = useCrisisResources(country);
   const { data: networks = [] } = useMyNetworks();

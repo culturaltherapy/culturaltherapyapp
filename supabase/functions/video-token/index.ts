@@ -1,0 +1,117 @@
+// Supabase Edge Function — gives a member a short-lived token to join a
+// co-production meeting on the Zoom Video SDK (our own screens, no Zoom
+// branding or accounts for members).
+//
+// Deploy:   paste into Dashboard → Edge Functions → video-token (or
+//           `supabase functions deploy video-token`). Keep "Verify JWT" ON:
+//           only signed-in members may call it.
+// Secrets:  ZOOM_VIDEO_SDK_KEY, ZOOM_VIDEO_SDK_SECRET  (Dashboard → Edge
+//           Functions → Secrets). SUPABASE_URL, SUPABASE_ANON_KEY and
+//           SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+//
+// The caller sends { meetingId }. We check, with the service role, that the
+// meeting exists, isn't over or cancelled, and that the caller is a member of
+// its space (or a moderator). Facilitators and moderators get host/manager
+// powers (mute, remove, breakout rooms); everyone else joins as a participant.
+// Later, a LiveKit branch can be added here without changing the app screens.
+
+// deno-lint-ignore-file no-explicit-any
+// @ts-nocheck — runs in Deno on Supabase Edge, not in the Next.js build.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ZOOM_KEY = Deno.env.get("ZOOM_VIDEO_SDK_KEY");
+const ZOOM_SECRET = Deno.env.get("ZOOM_VIDEO_SDK_SECRET");
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, "content-type": "application/json" },
+  });
+}
+
+function b64url(bytes: Uint8Array | string) {
+  const data = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
+  let s = "";
+  for (const b of data) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function signHs256(payload: Record<string, unknown>, secret: string) {
+  const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const body = b64url(JSON.stringify(payload));
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${body}`)));
+  return `${header}.${body}.${b64url(sig)}`;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (!ZOOM_KEY || !ZOOM_SECRET) return json({ error: "Video meetings aren't set up yet." }, 503);
+
+  // Who is asking? (their own Supabase session token)
+  const authHeader = req.headers.get("authorization") ?? "";
+  const asUser = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { authorization: authHeader } } });
+  const { data: { user }, error: userErr } = await asUser.auth.getUser();
+  if (userErr || !user) return json({ error: "Please sign in again." }, 401);
+
+  let meetingId: string | undefined;
+  try { meetingId = (await req.json())?.meetingId; } catch { /* handled below */ }
+  if (!meetingId || !/^[0-9a-f-]{36}$/i.test(meetingId)) return json({ error: "Unknown meeting." }, 400);
+
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+  const { data: meeting } = await admin
+    .from("copro_meetings")
+    .select("id, space_id, session_name, status, is_hidden, scheduled_for, duration_minutes")
+    .eq("id", meetingId)
+    .maybeSingle();
+  if (!meeting || meeting.is_hidden) return json({ error: "Meeting not found." }, 404);
+  if (meeting.status === "ended" || meeting.status === "cancelled") {
+    return json({ error: "This meeting has finished." }, 409);
+  }
+
+  const [{ data: role }, { data: profile }] = await Promise.all([
+    admin.rpc("copro_role", { p_space: meeting.space_id, p_uid: user.id }),
+    admin.from("profiles").select("alias, is_moderator").eq("id", user.id).maybeSingle(),
+  ]);
+  const isModerator = profile?.is_moderator === true;
+  if (!role && !isModerator) return json({ error: "Only members of this space can join." }, 403);
+
+  const canHost = role === "facilitator" || isModerator;
+  const iat = Math.floor(Date.now() / 1000) - 30;
+  const exp = iat + 2 * 60 * 60; // Zoom requires between 30 minutes and 48 hours
+  const token = await signHs256({
+    app_key: ZOOM_KEY,
+    tpc: meeting.session_name,
+    role_type: canHost ? 1 : 0,
+    version: 1,
+    iat,
+    exp,
+    user_key: user.id.slice(0, 36),
+    video_webrtc_mode: 1,   // WebRTC: no special browser headers needed
+    audio_webrtc_mode: 1,
+    cloud_recording_option: 0,
+  }, ZOOM_SECRET);
+
+  // A moderator who isn't a member joins quietly, labelled as a moderator
+  const userName = role ? (profile?.alias ?? "Member") : "Moderator";
+  return json({
+    engine: "zoom",
+    token,
+    topic: meeting.session_name,
+    userName: userName.slice(0, 50),
+    canHost,
+    asModerator: !role && isModerator,
+  });
+});

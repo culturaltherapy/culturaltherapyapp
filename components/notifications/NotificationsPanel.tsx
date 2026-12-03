@@ -164,6 +164,8 @@ function describe(n: Notification): string {
       return `invited you to ${n.payload?.space_title ?? "a co-production space"}`;
     case "copro_accepted":
       return `welcomed you into ${n.payload?.space_title ?? "the co-production space"}`;
+    case "copro_meeting_scheduled":
+      return `scheduled a meeting: ${n.payload?.meeting_title ?? "a meeting"}${n.payload?.scheduled_for ? ` on ${new Date(n.payload.scheduled_for).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}`;
     case "copro_decision_open":
       return `asked for your response: ${n.payload?.decision_title ?? "a decision"} (${n.payload?.space_title ?? "co-production"})`;
     default:
@@ -205,6 +207,8 @@ function linkFor(n: Notification): string | null {
     case "copro_invitation":
     case "copro_accepted":
       return n.ref_id ? `/coproduce/${n.ref_id}` : "/coproduce";
+    case "copro_meeting_scheduled":
+      return n.ref_id ? `/coproduce/${n.ref_id}?tab=meetings` : "/coproduce";
     case "copro_decision_open":
       return n.ref_id ? `/coproduce/${n.ref_id}?tab=decisions${n.payload?.decision_id ? `&item=${n.payload.decision_id}` : ""}` : "/coproduce";
     default:

@@ -21,6 +21,7 @@
     "@tiptap/react": "^2.11.5",
     "@tiptap/starter-kit": "^2.11.5",
     "@tiptap/suggestion": "^2.11.5",
+    "@zoom/videosdk": "^2.6.10",
     "clsx": "^2.1.1",
     "mammoth": "^1.8.0",
     "next": "^15.1.0",

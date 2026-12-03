@@ -19,13 +19,15 @@ import { DocumentsTab } from "@/components/copro/DocumentsTab";
 import { MembersTab } from "@/components/copro/MembersTab";
 import { DecisionsTab } from "@/components/copro/DecisionsTab";
 import { NotesTab } from "@/components/copro/NotesTab";
+import { MeetingsTab } from "@/components/copro/MeetingsTab";
+import { useCoproMeetings } from "@/lib/hooks/useCoproMeetings";
 import { useCoproNotes } from "@/lib/hooks/useCoproNotes";
 import { useCoproDecisions } from "@/lib/hooks/useCoproKnowledge";
 import { useSession } from "@/lib/hooks/useSession";
 
-const TABS = ["overview", "discussions", "notes", "documents", "decisions", "members"] as const;
+const TABS = ["overview", "meetings", "discussions", "notes", "documents", "decisions", "members"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", discussions: "Discussions", notes: "Notes", documents: "Documents", decisions: "Decisions", members: "Members" };
+const TAB_LABEL: Record<Tab, string> = { overview: "Overview", meetings: "Meetings", discussions: "Discussions", notes: "Notes", documents: "Documents", decisions: "Decisions", members: "Members" };
 
 export default function CoproSpacePage() {
   const { id } = useParams<{ id: string }>();
@@ -95,6 +97,7 @@ export default function CoproSpacePage() {
           <div className="mt-6">
             {tab === "overview" && <Overview space={space} onGo={choose} />}
             {tab === "discussions" && <DiscussionsTab space={space} openItemId={openItemId} />}
+            {tab === "meetings" && <MeetingsTab space={space} />}
             {tab === "notes" && <NotesTab space={space} openItemId={openItemId} />}
             {tab === "documents" && <DocumentsTab space={space} openItemId={openItemId} />}
             {tab === "decisions" && <DecisionsTab space={space} openItemId={openItemId} />}
@@ -154,6 +157,8 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
   const { data: docs = [] } = useCoproDocuments(space.id);
   const { data: decisions = [] } = useCoproDecisions(space.id);
   const { data: notes = [] } = useCoproNotes(space.id);
+  const { data: meetings = [] } = useCoproMeetings(space.id);
+  const nextMeeting = meetings.find((m) => m.status === "live" || (m.status === "scheduled" && new Date(m.scheduled_for).getTime() > Date.now() - 60 * 60_000));
   const { userId } = useSession();
   const canRespond = space.myRole === "facilitator" || space.myRole === "contributor";
   const awaiting = canRespond
@@ -166,6 +171,12 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="space-y-6">
+        {nextMeeting && (
+          <button onClick={() => onGo("meetings")} className="w-full text-left rounded-lg border border-line bg-bone px-4 py-3 text-sm">
+            <strong>{nextMeeting.status === "live" ? "Meeting live now: " : "Next meeting: "}{nextMeeting.title}</strong>
+            <span className="block text-ink2">{nextMeeting.status === "live" ? "Join from the Meetings tab" : new Date(nextMeeting.scheduled_for).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</span>
+          </button>
+        )}
         {awaiting.length > 0 && (
           <button onClick={() => onGo("decisions")} className="w-full text-left rounded-lg border border-ochre/40 bg-ochre/10 px-4 py-3 text-sm">
             <strong>{awaiting.length} {awaiting.length === 1 ? "decision needs" : "decisions need"} your response</strong>
@@ -232,8 +243,8 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
           <button onClick={() => onGo("members")} className="mt-3 text-sm text-terracotta hover:underline">{members.length} members</button>
         </div>
         <div className="surface p-4 text-sm text-ink2 space-y-2">
-          <p className="eyebrow">Coming next</p>
-          <p>Video meetings, with breakout rooms and notes beside the video, will be added to this space next.</p>
+          <p className="eyebrow">Meetings</p>
+          <p>Meetings happen in the Meetings tab: video with breakout rooms, the meeting's notes beside the video, and action items.</p>
         </div>
       </aside>
     </div>

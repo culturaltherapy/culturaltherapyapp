@@ -20,6 +20,7 @@ import { timeAgo } from "@/lib/utils";
 import { ReportTargetPreview } from "@/components/moderation/ReportTargetPreview";
 import { CallControls } from "@/components/calls/CallControls";
 import { useReportAuthor } from "@/lib/hooks/useReportAuthor";
+import { useVideoMinutes } from "@/lib/hooks/useCoproMeetings";
 
 // Tables that mod_hide_content() supports. Used to decide whether to show
 // the "Hide / Restore" button for a given report row.
@@ -33,6 +34,8 @@ const HIDEABLE_TABLES = new Set([
   "copro_corroborations",
   "copro_links",
   "copro_notes",
+  "copro_meetings",
+  "copro_action_items",
   "posts",
   "post_comments",
   "profile_prompts",
@@ -128,6 +131,8 @@ function ModerationQueue({
           15 minutes. Every action is written to the audit log below.
         </p>
       </header>
+
+      <VideoMinutesCard />
 
       <div className="mt-6 flex flex-wrap gap-2">
         {(["open", "triaged", "actioned", "dismissed"] as ReportStatus[]).map((tab) => (
@@ -363,4 +368,25 @@ function canonicalHrefFor(r: ModReport): string | null {
   // links to a single row yet. The reporter's notes + the audit trail give
   // enough context to track them down.
   return null;
+}
+
+/**
+ * Co-production video use this month. Meetings run on the Zoom Video SDK
+ * (10,000 free participant-minutes a month); at about 24,000 a month,
+ * LiveKit's $50 plan becomes cheaper (see the co-production plan).
+ */
+function VideoMinutesCard() {
+  const { data: rows = [] } = useVideoMinutes(true);
+  const total = rows.reduce((n, r) => n + r.participant_minutes, 0);
+  const label: Record<string, string> = { lived_experience: "Lived experience", carers: "Carers" };
+  return (
+    <section className="mt-6 surface p-4 text-sm flex flex-wrap items-baseline gap-x-6 gap-y-1">
+      <span className="eyebrow">Video this month</span>
+      <strong className="text-lg">{total.toLocaleString("en-GB")} participant-minutes</strong>
+      {rows.map((r) => <span key={r.network} className="text-ink2">{label[r.network] ?? r.network}: {r.participant_minutes.toLocaleString("en-GB")}</span>)}
+      <span className={total > 24000 ? "text-crisis" : total > 10000 ? "text-ochre" : "text-ink3"}>
+        {total > 24000 ? "Over 24,000: time to look at switching to LiveKit." : total > 10000 ? "Past Zoom's 10,000 free minutes: now paying per minute." : "Within Zoom's 10,000 free minutes."}
+      </span>
+    </section>
+  );
 }
