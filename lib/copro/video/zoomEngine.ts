@@ -110,10 +110,30 @@ export async function createZoomEngine(): Promise<VideoEngine> {
           }
         }
       };
-      listen("user-added", () => { promoteModerators(); emitParticipants(); });
+      // If a moderator has ended up as host (Zoom hands host to a co-host when the
+      // facilitator drops out or reloads), give it back to a facilitator as soon
+      // as one is in the meeting. Facilitators join with host powers, so when the
+      // host spot is taken they arrive as co-hosts that aren't marked "mod:".
+      let handingBack = false;
+      const handBackHost = () => {
+        if (handingBack || !client.isHost?.()) return;
+        const me = client.getCurrentUserInfo?.();
+        if (!String(me?.userKey ?? "").startsWith("mod:")) return;
+        const facilitator = (client.getAllUser?.() ?? []).find((u: any) =>
+          u.userId !== me.userId && u.isManager && !String(u.userKey ?? "").startsWith("mod:"));
+        if (!facilitator) return;
+        handingBack = true;
+        Promise.resolve(client.makeHost(facilitator.userId))
+          .then(() => console.info("[copro] handed host back to the facilitator"))
+          .catch((e: unknown) => console.warn("[copro] couldn't hand host back", e))
+          .finally(() => { handingBack = false; });
+      };
+      const tidyRoles = () => { promoteModerators(); handBackHost(); };
+
+      listen("user-added", () => { tidyRoles(); emitParticipants(); });
       listen("user-removed", emitParticipants);
-      listen("user-updated", () => { promoteModerators(); emitParticipants(); });
-      promoteModerators();
+      listen("user-updated", () => { tidyRoles(); emitParticipants(); });
+      tidyRoles();
       listen("peer-video-state-change", (p) => { emit("videoChange", p.userId, p.action === "Start"); emitParticipants(); });
       listen("active-speaker", (p) => emit("activeSpeaker", Array.isArray(p) && p[0] ? p[0].userId : null));
       listen("active-share-change", (p) => emit("shareChange", p.state === "Active" ? p.userId : null));
