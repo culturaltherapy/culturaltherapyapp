@@ -22,6 +22,9 @@ export async function createZoomEngine(): Promise<VideoEngine> {
   // Kept apart from Zoom's room list, which Zoom refreshes and which doesn't know these choices.
   const pendingAssign = new Map<number, string>();
   const pendingNames = new Map<string, string>(); // room id -> new name, before opening
+  // Zoom keeps the host in the main meeting when rooms open; if the host put
+  // themselves in a room, we take them there once the rooms are open.
+  let joinAfterOpen: string | null = null;
   const listeners: Listeners = {};
   const offs: (() => void)[] = [];
 
@@ -98,9 +101,12 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       const promoteModerators = () => {
         if (!client.isHost?.()) return;
         for (const u of client.getAllUser?.() ?? []) {
-          if (String(u.userIdentity ?? "").startsWith("mod:") && !u.isManager && !u.isHost && !promoted.has(u.userId)) {
+          if (String(u.userKey ?? u.userIdentity ?? "").startsWith("mod:") && !u.isManager && !u.isHost && !promoted.has(u.userId)) {
             promoted.add(u.userId);
-            Promise.resolve(client.makeManager(u.userId)).catch(() => promoted.delete(u.userId));
+            Promise.resolve(client.makeManager(u.userId)).catch((e: unknown) => {
+              promoted.delete(u.userId);
+              console.warn("[copro] couldn't make a moderator co-host", e);
+            });
           }
         }
       };
@@ -122,12 +128,26 @@ export async function createZoomEngine(): Promise<VideoEngine> {
           Connected: "connected", Reconnecting: "reconnecting", Closed: "closed", Fail: "failed",
         };
         emit("connection", map[p.state] ?? "connected", p.reason);
+        // Moving between rooms reconnects us: refresh where we are, however the move happened
+        if (p.state === "Connected") {
+          emit("breakoutCurrent", engine.breakouts.current());
+          emit("breakoutRooms", readRooms());
+          emitParticipants();
+        }
       });
       listen("subsession-state-change", (p) => {
         breakoutState = STATUS[p.status] ?? "not_started";
         if (breakoutState !== "not_started") { pendingRooms = []; pendingAssign.clear(); pendingNames.clear(); }
         emit("breakoutState", breakoutState);
         emit("breakoutRooms", readRooms());
+        emit("breakoutCurrent", engine.breakouts.current());
+        if (breakoutState === "open" && joinAfterOpen) {
+          const roomId = joinAfterOpen;
+          joinAfterOpen = null;
+          Promise.resolve(subsession.joinSubsession(roomId))
+            .then(() => emit("breakoutCurrent", engine.breakouts.current()))
+            .catch((e: unknown) => console.warn("[copro] couldn't join the chosen room", e));
+        }
       });
       listen("subsession-user-update", () => emit("breakoutRooms", readRooms()));
       listen("main-session-user-updated", () => emit("breakoutRooms", readRooms()));
@@ -262,6 +282,10 @@ export async function createZoomEngine(): Promise<VideoEngine> {
         emit("breakoutRooms", readRooms());
       },
       async open({ minutes, autoReturn = true }) {
+        const myId = client.getCurrentUserInfo?.()?.userId;
+        joinAfterOpen = client.isHost?.()
+          ? readRooms().find((r) => r.participants.some((p) => p.id === myId))?.id ?? null
+          : null;
         const list = readRooms().map((r) => ({
           subsessionId: r.id,
           subsessionName: r.name,

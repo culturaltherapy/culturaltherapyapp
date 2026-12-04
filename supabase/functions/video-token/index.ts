@@ -103,10 +103,9 @@ Deno.serve(async (req: Request) => {
     version: 1,
     iat,
     exp,
-    user_key: user.id.slice(0, 36),
-    // Marks moderators so the host's screen can make them managers (mute/remove)
-    // without giving them the one host role. Zoom allows up to 35 characters.
-    ...(isModerator && !canHost ? { user_identity: `mod:${user.id.replace(/-/g, "").slice(0, 31)}` } : {}),
+    // Moderators are marked "mod:…" so the host's screen can make them co-hosts
+    // (mute/remove) without giving them the one host role. Zoom allows 36 characters.
+    user_key: isModerator && !canHost ? `mod:${user.id.replace(/-/g, "")}` : user.id.slice(0, 36),
     video_webrtc_mode: 1,   // WebRTC: no special browser headers needed
     audio_webrtc_mode: 1,
     cloud_recording_option: 0,
