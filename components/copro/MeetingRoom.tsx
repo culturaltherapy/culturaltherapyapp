@@ -132,10 +132,10 @@ function PreJoin({ meeting, cameraOn, setCameraOn, joining, error, onJoin, onBac
       <p className="eyebrow">Joining</p>
       <h1 className="font-display text-3xl sm:text-4xl mt-1 leading-tight">{meeting.title}</h1>
       <div className="mt-5 surface overflow-hidden">
-        <div className="aspect-video bg-ink/90 flex items-center justify-center">
+        <div className="aspect-video bg-[#1c1612] flex items-center justify-center">
           {cameraOn && !camError
             ? <video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-cover -scale-x-100" />
-            : <p className="text-bone/80 text-sm px-6 text-center">{camError ?? "Your camera is off."}</p>}
+            : <p className="text-white/80 text-sm px-6 text-center">{camError ?? "Your camera is off."}</p>}
         </div>
         <div className="p-4 space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -253,7 +253,11 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
           <aside className="fixed inset-0 z-40 bg-parchment p-4 overflow-y-auto lg:static lg:z-auto lg:bg-transparent lg:p-0 lg:max-h-[75vh]">
             <div className="flex items-center justify-between mb-2 lg:hidden">
               <strong className="capitalize">{panel}</strong>
-              <button onClick={() => setPanel(null)} className="text-sm text-terracotta">Close</button>
+              <span className="flex items-center gap-3">
+                {/* This sheet covers the whole screen on phones, so the crisis button comes with it */}
+                <Button size="sm" variant="danger" onClick={() => openCrisis(true)}>Crisis help</Button>
+                <button onClick={() => setPanel(null)} className="text-sm text-terracotta">Close</button>
+              </span>
             </div>
             {panel === "notes" && <NotesPanel space={space} meeting={meeting} />}
             {panel === "chat" && <ChatPanel engine={engine} messages={chat} />}
@@ -314,16 +318,16 @@ function Tile({ engine, p, speaking }: { engine: VideoEngine; p: Participant; sp
   }, [engine, p.id, p.videoOn]);
 
   return (
-    <div className={cn("relative aspect-video rounded-lg overflow-hidden bg-ink/90", speaking && "ring-2 ring-terracotta")}>
+    <div className={cn("relative aspect-video rounded-lg overflow-hidden bg-[#1c1612]", speaking && "ring-2 ring-terracotta")}>
       {React.createElement("video-player-container", { ref, className: "absolute inset-0 block w-full h-full copro-video" })}
       {!p.videoOn && (
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="h-14 w-14 rounded-full bg-bone/15 text-bone flex items-center justify-center font-display text-xl">
+          <span className="h-14 w-14 rounded-full bg-white/15 text-white flex items-center justify-center font-display text-xl">
             {p.name.slice(0, 2).toUpperCase()}
           </span>
         </div>
       )}
-      <span className="absolute bottom-1.5 left-1.5 rounded bg-ink/70 text-bone text-xs px-1.5 py-0.5">
+      <span className="absolute bottom-1.5 left-1.5 rounded bg-black/60 text-white text-xs px-1.5 py-0.5">
         {p.name}{p.isMe ? " (you)" : ""}{p.muted ? " · muted" : ""}
       </span>
     </div>
@@ -340,7 +344,7 @@ function ShareView({ engine, sharerId }: { engine: VideoEngine; sharerId: number
     return () => { cancelled = true; cleanup?.(); };
   }, [engine, sharerId]);
   return (
-    <div className="mb-3 aspect-video rounded-lg overflow-hidden bg-ink">
+    <div className="mb-3 aspect-video rounded-lg overflow-hidden bg-[#1c1612]">
       {React.createElement("video-player-container", { ref, className: "block w-full h-full copro-video" })}
     </div>
   );
@@ -430,7 +434,7 @@ function BreakoutsPanel({ engine, people, isHost, state, rooms, myRoom, helpRequ
   return (
     <div className="surface p-4 space-y-4 text-sm">
       {helpRequests.length > 0 && (
-        <div className="rounded-md border border-ochre/40 bg-ochre/10 p-3 space-y-2">
+        <div className="rounded-md border border-ochre bg-[color-mix(in_srgb,var(--ct-ochre)_10%,transparent)] p-3 space-y-2">
           <p className="font-medium">Asking for help</p>
           {helpRequests.map((h) => (
             <div key={h.userId} className="flex items-center justify-between gap-2">

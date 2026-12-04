@@ -47,7 +47,7 @@ export async function createZoomEngine(): Promise<VideoEngine> {
     if (!list.length) return pendingRooms;
     return list.map((r) => ({
       id: r.subsessionId,
-      name: r.subsessionName,
+      name: roomName(r.subsessionName),
       participants: (r.userList ?? []).map((u: any) => ({ id: u.userId, name: u.displayName ?? "Member" })),
     }));
   }
@@ -56,6 +56,9 @@ export async function createZoomEngine(): Promise<VideoEngine> {
     client.on(event, cb);
     offs.push(() => client.off(event, cb));
   }
+
+  // Zoom names new rooms "Subsession 1", "Subsession 2"... Show our own wording.
+  const roomName = (n?: string) => (n ?? "").replace(/^Subsession\s*(\d+)$/i, "Room $1") || "Room";
 
   const STATUS: Record<number, BreakoutState> = { 1: "not_started", 2: "open", 3: "closing", 4: "closed" };
   const HELP: Record<number, "received" | "busy" | "ignored" | "already_here"> = { 0: "received", 1: "busy", 2: "ignored", 3: "already_here" };
@@ -83,6 +86,7 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       listen("passively-stop-share", () => emit("shareChange", null));
       listen("chat-on-message", (p) => emit("chat", { from: p.sender?.name ?? "Member", text: p.message ?? "", at: p.timestamp ?? Date.now() }));
       listen("connection-change", (p) => {
+        if (!joined && p.state === "Closed") return;   // we chose to leave
         const map: Record<string, "connected" | "reconnecting" | "closed" | "failed"> = {
           Connected: "connected", Reconnecting: "reconnecting", Closed: "closed", Fail: "failed",
         };
@@ -96,11 +100,11 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       });
       listen("subsession-user-update", () => emit("breakoutRooms", readRooms()));
       listen("main-session-user-updated", () => emit("breakoutRooms", readRooms()));
-      listen("subsession-invite-to-join", (p) => emit("breakoutInvite", { id: p.subsessionId, name: p.subsessionName }));
+      listen("subsession-invite-to-join", (p) => emit("breakoutInvite", { id: p.subsessionId, name: roomName(p.subsessionName) }));
       listen("subsession-broadcast-message", (p) => emit("breakoutBroadcast", { from: "Facilitator", text: p.message ?? "" }));
       listen("subsession-countdown", (p) => emit("breakoutCountdown", p.countdown ?? 0));
       listen("subsession-ask-for-help", (p) => emit("breakoutHelpRequest", {
-        userId: p.userId, name: p.displayName ?? "Member", roomId: p.subsessionId, roomName: p.subsessionName ?? "",
+        userId: p.userId, name: p.displayName ?? "Member", roomId: p.subsessionId, roomName: roomName(p.subsessionName),
       }));
       listen("subsession-ask-for-help-response", (p) => emit("breakoutHelpResponse", HELP[p.result] ?? "received"));
 
@@ -121,8 +125,8 @@ export async function createZoomEngine(): Promise<VideoEngine> {
 
     async leave(endForAll = false) {
       if (!joined) return;
+      joined = false;   // first, so our own leave isn't reported as "the meeting has ended"
       try { await client.leave(endForAll && engine.isHost()); } catch { /* already gone */ }
-      joined = false;
     },
 
     async startCamera() { await stream?.startVideo(); emitParticipants(); },
@@ -178,14 +182,14 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       rooms: readRooms,
       current: () => {
         const c = subsession?.getCurrentSubsession?.();
-        return c?.subsessionId ? { id: c.subsessionId, name: c.subsessionName } : null;
+        return c?.subsessionId ? { id: c.subsessionId, name: roomName(c.subsessionName) } : null;
       },
       async create(count, assign) {
         const res = await subsession.createSubsessions(count, assign === "auto" ? 1 : 2);
         if (res instanceof Error) throw res;
         pendingRooms = (res as any[]).map((r) => ({
           id: r.subsessionId,
-          name: r.subsessionName,
+          name: roomName(r.subsessionName),
           participants: (r.userList ?? []).map((u: any) => ({ id: u.userId, name: u.displayName ?? "Member" })),
         }));
         emit("breakoutRooms", pendingRooms);
