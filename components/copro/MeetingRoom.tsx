@@ -284,7 +284,9 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
       </div>
 
       {/* Controls */}
-      <div className="sticky bottom-16 lg:bottom-2 z-30 mt-3 surface px-3 py-2 flex flex-wrap items-center gap-2 justify-center shadow-soft">
+      {/* Phones: one row that scrolls sideways (three wrapped rows covered the video),
+          with Crisis help first so it's always in view. Wider screens: wrapped and centred. */}
+      <div className="sticky bottom-16 lg:bottom-2 z-30 mt-3 surface px-3 py-2 flex flex-nowrap sm:flex-wrap items-center gap-2 justify-start sm:justify-center overflow-x-auto shadow-soft [&>*]:shrink-0">
         <Button size="sm" variant={me?.muted ? "outline" : "primary"} onClick={() => (me?.muted ? engine.unmute() : engine.mute()).catch(() => toast("We couldn't use your microphone."))}>
           {me?.muted ? "Unmute" : "Mute"}
         </Button>
@@ -306,7 +308,7 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
           </Button>
         )}
         {myRoom && !isHost && <Button size="sm" variant="outline" onClick={() => engine.breakouts.askForHelp().then(() => toast("Asked the facilitator for help.")).catch(() => toast("Couldn't ask for help just now."))}>Ask for help</Button>}
-        <Button size="sm" variant="danger" onClick={() => openCrisis(true)}>Crisis help</Button>
+        <Button size="sm" variant="danger" className="order-first sm:order-none" onClick={() => openCrisis(true)}>Crisis help</Button>
         <Button size="sm" variant="outline" onClick={() => onLeave(false)}>Leave</Button>
         {engine.breakouts.canManage() && <Button size="sm" variant="outline" onClick={() => { if (confirm("End the meeting for everyone?")) onLeave(true); }}>End for all</Button>}
       </div>

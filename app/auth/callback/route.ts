@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/safeNext";
 
 // Handles OAuth redirects (Google, Apple) and magic-link sign-ins.
 // Supabase redirects here with ?code=... after the provider flow.
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/home";
+  // Only ever a page on this site (otherwise "?next=@evil.com" would redirect away)
+  const next = safeNext(searchParams.get("next"));
 
   if (code) {
     const supabase = await getSupabaseServer();

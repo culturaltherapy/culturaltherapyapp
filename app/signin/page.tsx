@@ -8,6 +8,13 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Sankofa } from "@/components/motifs/Motifs";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { safeNext } from "@/lib/safeNext";
+
+/** The page the person was trying to reach before being asked to sign in. */
+function nextPath() {
+  if (typeof window === "undefined") return "/home";
+  return safeNext(new URLSearchParams(window.location.search).get("next"));
+}
 
 type Mode = "signin" | "signup" | "magic" | "reset";
 
@@ -60,7 +67,7 @@ export default function SignInPage() {
       if (mode === "signin") {
         const { error } = await supa.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        router.push("/home");
+        router.push(nextPath());
       } else if (mode === "signup") {
         const { data, error } = await supa.auth.signUp({ email, password });
         if (error) throw error;
@@ -78,7 +85,7 @@ export default function SignInPage() {
       } else if (mode === "magic") {
         const { error } = await supa.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: `${window.location.origin}/home` }
+          options: { emailRedirectTo: `${window.location.origin}${nextPath()}` }
         });
         if (error) throw error;
         setMsg("Check your inbox — link sent.");
@@ -106,7 +113,7 @@ export default function SignInPage() {
     const { data, error } = await supa.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/home`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}`,
         // Without this, Google silently reuses whatever account is already
         // signed into the browser instead of showing the account picker.
         queryParams: { prompt: "select_account" },
