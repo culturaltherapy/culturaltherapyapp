@@ -137,7 +137,9 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       });
       listen("subsession-state-change", (p) => {
         breakoutState = STATUS[p.status] ?? "not_started";
-        if (breakoutState !== "not_started") { pendingRooms = []; pendingAssign.clear(); pendingNames.clear(); }
+        // Zoom sends state updates while rooms are closed too; only forget unsaved
+        // choices once the rooms have actually opened (they're sent with open()).
+        if (breakoutState === "open") { pendingRooms = []; pendingAssign.clear(); pendingNames.clear(); }
         emit("breakoutState", breakoutState);
         emit("breakoutRooms", readRooms());
         emit("breakoutCurrent", engine.breakouts.current());
