@@ -104,11 +104,19 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       }));
       listen("subsession-ask-for-help-response", (p) => emit("breakoutHelpResponse", HELP[p.result] ?? "received"));
 
-      // Audio: join computer audio muted unless asked otherwise (product rule: mic off)
-      try { await stream.startAudio({ mute: !opts.micOn }); } catch { /* user can retry from the mic button */ }
-      if (opts.cameraOn) { try { await stream.startVideo(); } catch { /* camera blocked: stays off */ } }
       emitParticipants();
       emit("connection", "connected");
+
+      // Audio and camera start in the background, so an unanswered (or blocked)
+      // permission prompt can't leave someone stuck on "Connecting…".
+      // Audio joins muted (product rule: mic off). If the microphone is
+      // refused, fall back to listen-only so they can still hear everyone.
+      void (async () => {
+        try { await stream.startAudio({ mute: !opts.micOn }); }
+        catch { try { await stream.startAudio({ speakerOnly: true }); } catch { /* user can retry from the mic button */ } }
+        if (opts.cameraOn) { try { await stream.startVideo(); } catch { /* camera blocked: stays off */ } }
+        if (joined) emitParticipants();
+      })();
     },
 
     async leave(endForAll = false) {
