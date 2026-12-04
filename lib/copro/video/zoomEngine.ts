@@ -144,9 +144,17 @@ export async function createZoomEngine(): Promise<VideoEngine> {
         if (breakoutState === "open" && joinAfterOpen) {
           const roomId = joinAfterOpen;
           joinAfterOpen = null;
-          Promise.resolve(subsession.joinSubsession(roomId))
-            .then(() => emit("breakoutCurrent", engine.breakouts.current()))
-            .catch((e: unknown) => console.warn("[copro] couldn't join the chosen room", e));
+          // Rooms take a moment to be ready after opening, so try a few times
+          void (async () => {
+            for (const wait of [500, 1500, 3000, 5000]) {
+              await new Promise((r) => setTimeout(r, wait));
+              if (!joined || breakoutState !== "open") return;
+              if (subsession.getCurrentSubsession?.()?.subsessionId === roomId) break;
+              try { await subsession.joinSubsession(roomId); break; }
+              catch (e) { console.warn("[copro] couldn't join the chosen room yet", e); }
+            }
+            emit("breakoutCurrent", engine.breakouts.current());
+          })();
         }
       });
       listen("subsession-user-update", () => emit("breakoutRooms", readRooms()));
@@ -304,7 +312,10 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       async broadcast(text) { await subsession.broadcast(text); },
       async join(roomId) { await subsession.joinSubsession(roomId); emit("breakoutCurrent", engine.breakouts.current()); },
       async leave() { await subsession.leaveSubsession(); emit("breakoutCurrent", null); },
-      async askForHelp() { await subsession.askForHelp(); },
+      async askForHelp() {
+        try { await subsession.askForHelp(); }
+        catch (e) { console.warn("[copro] ask for help was refused", e); throw e; }
+      },
     },
 
     on(event, cb) {

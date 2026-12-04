@@ -305,7 +305,7 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
             Breakout rooms
           </Button>
         )}
-        {myRoom && <Button size="sm" variant="outline" onClick={() => engine.breakouts.askForHelp().then(() => toast("Asked the facilitator for help.")).catch(() => toast("Couldn't ask for help just now."))}>Ask for help</Button>}
+        {myRoom && !isHost && <Button size="sm" variant="outline" onClick={() => engine.breakouts.askForHelp().then(() => toast("Asked the facilitator for help.")).catch(() => toast("Couldn't ask for help just now."))}>Ask for help</Button>}
         <Button size="sm" variant="danger" onClick={() => openCrisis(true)}>Crisis help</Button>
         <Button size="sm" variant="outline" onClick={() => onLeave(false)}>Leave</Button>
         {engine.breakouts.canManage() && <Button size="sm" variant="outline" onClick={() => { if (confirm("End the meeting for everyone?")) onLeave(true); }}>End for all</Button>}
@@ -407,7 +407,7 @@ function PeoplePanel({ engine, people, isHost }: { engine: VideoEngine; people: 
       {people.map((p) => (
         <li key={p.id} className="px-3 py-2 flex items-center justify-between gap-2 text-sm">
           <span>{p.name}{p.isMe ? " (you)" : ""}{p.isMainHost ? " · host" : p.isHost ? " · co-host" : ""}{p.muted ? " · muted" : ""}</span>
-          {isHost && !p.isMe && (
+          {isHost && !p.isMe && !p.isMainHost && (
             <span className="flex gap-2">
               {engine.breakouts.canManage() && (
                 <button className="text-xs text-ink3 hover:underline" onClick={() => {
