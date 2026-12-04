@@ -145,13 +145,18 @@ export async function createZoomEngine(): Promise<VideoEngine> {
           const roomId = joinAfterOpen;
           joinAfterOpen = null;
           // Rooms take a moment to be ready after opening, so try a few times
+          // (Don't trust getCurrentSubsession here: for the host it reports the
+          // room they're assigned to even while they're still in the main meeting.)
           void (async () => {
+            console.info("[copro] rooms open: taking you to the room you chose");
             for (const wait of [500, 1500, 3000, 5000]) {
               await new Promise((r) => setTimeout(r, wait));
               if (!joined || breakoutState !== "open") return;
-              if (subsession.getCurrentSubsession?.()?.subsessionId === roomId) break;
-              try { await subsession.joinSubsession(roomId); break; }
-              catch (e) { console.warn("[copro] couldn't join the chosen room yet", e); }
+              try {
+                await subsession.joinSubsession(roomId);
+                console.info("[copro] joined the room you chose");
+                break;
+              } catch (e) { console.warn("[copro] couldn't join the chosen room yet", e); }
             }
             emit("breakoutCurrent", engine.breakouts.current());
           })();
@@ -294,6 +299,7 @@ export async function createZoomEngine(): Promise<VideoEngine> {
         joinAfterOpen = client.isHost?.()
           ? readRooms().find((r) => r.participants.some((p) => p.id === myId))?.id ?? null
           : null;
+        console.info("[copro] opening rooms", { youChoseARoom: !!joinAfterOpen });
         const list = readRooms().map((r) => ({
           subsessionId: r.id,
           subsessionName: r.name,
