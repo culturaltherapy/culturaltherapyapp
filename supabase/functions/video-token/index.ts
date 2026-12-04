@@ -6,8 +6,8 @@
 //           `supabase functions deploy video-token`). Keep "Verify JWT" ON:
 //           only signed-in members may call it.
 // Secrets:  ZOOM_VIDEO_SDK_KEY, ZOOM_VIDEO_SDK_SECRET  (Dashboard → Edge
-//           Functions → Secrets). SUPABASE_URL, SUPABASE_ANON_KEY and
-//           SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+//           Functions → Secrets). SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are
+//           provided automatically.
 //
 // The caller sends { meetingId }. We check, with the service role, that the
 // meeting exists, isn't over or cancelled, and that the caller is a member of
@@ -20,7 +20,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ZOOM_KEY = Deno.env.get("ZOOM_VIDEO_SDK_KEY");
 const ZOOM_SECRET = Deno.env.get("ZOOM_VIDEO_SDK_SECRET");
@@ -61,16 +60,18 @@ Deno.serve(async (req: Request) => {
   if (!ZOOM_KEY || !ZOOM_SECRET) return json({ error: "Video meetings aren't set up yet." }, 503);
 
   // Who is asking? (their own Supabase session token)
-  const authHeader = req.headers.get("authorization") ?? "";
-  const asUser = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { authorization: authHeader } } });
-  const { data: { user }, error: userErr } = await asUser.auth.getUser();
+  // Pass the token explicitly: there's no stored session inside a function,
+  // so getUser() with no argument would always fail.
+  const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!jwt) return json({ error: "Please sign in again." }, 401);
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+  const { data: { user }, error: userErr } = await admin.auth.getUser(jwt);
   if (userErr || !user) return json({ error: "Please sign in again." }, 401);
 
   let meetingId: string | undefined;
   try { meetingId = (await req.json())?.meetingId; } catch { /* handled below */ }
   if (!meetingId || !/^[0-9a-f-]{36}$/i.test(meetingId)) return json({ error: "Unknown meeting." }, 400);
 
-  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
   const { data: meeting } = await admin
     .from("copro_meetings")
     .select("id, space_id, session_name, status, is_hidden, scheduled_for, duration_minutes")
