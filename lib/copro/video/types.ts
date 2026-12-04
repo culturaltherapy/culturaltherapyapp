@@ -7,7 +7,8 @@ export type Participant = {
   id: number;            // engine's participant id
   name: string;
   isMe: boolean;
-  isHost: boolean;
+  isHost: boolean;       // host or manager (can mute/remove)
+  isMainHost: boolean;   // the one host (runs breakout rooms)
   videoOn: boolean;
   muted: boolean;
   sharing: boolean;
@@ -34,7 +35,7 @@ export type VideoEvents = {
   activeSpeaker: (id: number | null) => void;
   videoChange: (id: number, on: boolean) => void;
   shareChange: (id: number | null) => void;
-  chat: (msg: { from: string; text: string; at: number }) => void;
+  chat: (msg: { from: string; text: string; at: number; mine?: boolean }) => void;
   connection: (state: "connected" | "reconnecting" | "closed" | "failed", reason?: string) => void;
   breakoutState: (state: BreakoutState) => void;
   breakoutRooms: (rooms: BreakoutRoom[]) => void;
@@ -71,8 +72,15 @@ export interface VideoEngine {
   removeParticipant(id: number): Promise<void>;
   sendChat(text: string): Promise<void>;
 
+  /** Hand the host role to someone else. */
+  makeHost(participantId: number): Promise<void>;
+
   breakouts: {
     supported(): boolean;
+    /** Only the one main host can run breakout rooms. */
+    canManage(): boolean;
+    /** Rename a room. Only before the rooms are opened. */
+    rename(roomId: string, name: string): Promise<void>;
     state(): BreakoutState;
     rooms(): BreakoutRoom[];
     current(): { id: string; name: string } | null;

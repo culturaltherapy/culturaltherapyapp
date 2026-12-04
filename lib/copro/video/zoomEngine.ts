@@ -17,7 +17,11 @@ export async function createZoomEngine(): Promise<VideoEngine> {
   let subsession: any = null;
   let joined = false;
   let breakoutState: BreakoutState = "not_started";
-  let pendingRooms: BreakoutRoom[] = []; // created but not opened yet (manual assignment)
+  let pendingRooms: BreakoutRoom[] = []; // created but not opened yet
+  // Who the facilitator has put where before the rooms open (user id -> room id, "" = main meeting).
+  // Kept apart from Zoom's room list, which Zoom refreshes and which doesn't know these choices.
+  const pendingAssign = new Map<number, string>();
+  const pendingNames = new Map<string, string>(); // room id -> new name, before opening
   const listeners: Listeners = {};
   const offs: (() => void)[] = [];
 
@@ -32,6 +36,7 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       name: u.displayName ?? "Member",
       isMe: !!me && u.userId === me.userId,
       isHost: !!(u.isHost || u.isManager),
+      isMainHost: !!u.isHost,
       videoOn: !!u.bVideoOn,
       muted: u.muted !== false,
       sharing: !!u.sharerOn,
@@ -42,13 +47,23 @@ export async function createZoomEngine(): Promise<VideoEngine> {
   const emitParticipants = () => emit("participants", participants());
 
   function readRooms(): BreakoutRoom[] {
-    if (!subsession) return pendingRooms;
-    const list: any[] = subsession.getSubsessionList?.() ?? [];
-    if (!list.length) return pendingRooms;
-    return list.map((r) => ({
-      id: r.subsessionId,
-      name: roomName(r.subsessionName),
-      participants: (r.userList ?? []).map((u: any) => ({ id: u.userId, name: u.displayName ?? "Member" })),
+    const list: any[] = subsession?.getSubsessionList?.() ?? [];
+    const base: BreakoutRoom[] = list.length
+      ? list.map((r) => ({
+          id: r.subsessionId,
+          name: roomName(r.subsessionName),
+          participants: (r.userList ?? []).map((u: any) => ({ id: u.userId, name: u.displayName ?? "Member" })),
+        }))
+      : pendingRooms;
+    if (breakoutState === "open" || breakoutState === "closing") return base;
+    const names = new Map(participants().map((p) => [p.id, p.name]));
+    return base.map((r) => ({
+      ...r,
+      name: pendingNames.get(r.id) ?? r.name,
+      participants: [
+        ...r.participants.filter((p) => !pendingAssign.has(p.id)),
+        ...[...pendingAssign].filter(([, room]) => room === r.id).map(([id]) => ({ id, name: names.get(id) ?? "Member" })),
+      ],
     }));
   }
 
@@ -77,14 +92,30 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       stream = client.getMediaStream();
       subsession = client.getSubsessionClient?.() ?? null;
 
-      listen("user-added", emitParticipants);
+      // If we're the host, moderators (marked in their meeting pass) become managers,
+      // so they can mute or remove someone without taking over the room controls.
+      const promoted = new Set<number>();
+      const promoteModerators = () => {
+        if (!client.isHost?.()) return;
+        for (const u of client.getAllUser?.() ?? []) {
+          if (String(u.userIdentity ?? "").startsWith("mod:") && !u.isManager && !u.isHost && !promoted.has(u.userId)) {
+            promoted.add(u.userId);
+            Promise.resolve(client.makeManager(u.userId)).catch(() => promoted.delete(u.userId));
+          }
+        }
+      };
+      listen("user-added", () => { promoteModerators(); emitParticipants(); });
       listen("user-removed", emitParticipants);
-      listen("user-updated", emitParticipants);
+      listen("user-updated", () => { promoteModerators(); emitParticipants(); });
+      promoteModerators();
       listen("peer-video-state-change", (p) => { emit("videoChange", p.userId, p.action === "Start"); emitParticipants(); });
       listen("active-speaker", (p) => emit("activeSpeaker", Array.isArray(p) && p[0] ? p[0].userId : null));
       listen("active-share-change", (p) => emit("shareChange", p.state === "Active" ? p.userId : null));
       listen("passively-stop-share", () => emit("shareChange", null));
-      listen("chat-on-message", (p) => emit("chat", { from: p.sender?.name ?? "Member", text: p.message ?? "", at: p.timestamp ?? Date.now() }));
+      listen("chat-on-message", (p) => emit("chat", {
+        from: p.sender?.name ?? "Member", text: p.message ?? "", at: p.timestamp ?? Date.now(),
+        mine: p.sender?.userId != null && p.sender.userId === client.getCurrentUserInfo?.()?.userId,
+      }));
       listen("connection-change", (p) => {
         if (!joined && p.state === "Closed") return;   // we chose to leave
         const map: Record<string, "connected" | "reconnecting" | "closed" | "failed"> = {
@@ -94,7 +125,7 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       });
       listen("subsession-state-change", (p) => {
         breakoutState = STATUS[p.status] ?? "not_started";
-        if (breakoutState !== "not_started") pendingRooms = [];
+        if (breakoutState !== "not_started") { pendingRooms = []; pendingAssign.clear(); pendingNames.clear(); }
         emit("breakoutState", breakoutState);
         emit("breakoutRooms", readRooms());
       });
@@ -176,8 +207,17 @@ export async function createZoomEngine(): Promise<VideoEngine> {
     async removeParticipant(id) { await client.removeUser(id); },
     async sendChat(text) { await client.getChatClient().sendToAll(text); },
 
+    async makeHost(participantId) { await client.makeHost(participantId); emitParticipants(); },
+
     breakouts: {
       supported: () => !!subsession,
+      canManage: () => !!client.isHost?.(),
+      async rename(roomId, name) {
+        if (breakoutState === "open" || breakoutState === "closing") throw new Error("Rooms can only be renamed before they open.");
+        const clean = name.trim().slice(0, 60);
+        if (clean) pendingNames.set(roomId, clean); else pendingNames.delete(roomId);
+        emit("breakoutRooms", readRooms());
+      },
       state: () => breakoutState,
       rooms: readRooms,
       current: () => {
@@ -187,33 +227,42 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       async create(count, assign) {
         const res = await subsession.createSubsessions(count, assign === "auto" ? 1 : 2);
         if (res instanceof Error) throw res;
+        pendingAssign.clear();
+        pendingNames.clear();
         pendingRooms = (res as any[]).map((r) => ({
           id: r.subsessionId,
           name: roomName(r.subsessionName),
           participants: (r.userList ?? []).map((u: any) => ({ id: u.userId, name: u.displayName ?? "Member" })),
         }));
-        emit("breakoutRooms", pendingRooms);
-        return pendingRooms;
+        emit("breakoutRooms", readRooms());
+        return readRooms();
       },
       async assign(participantId, roomId) {
         if (breakoutState === "open") {
-          await subsession.assignUserToSubsession(participantId, roomId);
+          const isMe = participantId === client.getCurrentUserInfo?.()?.userId;
+          if (!roomId) {
+            if (isMe) await subsession.leaveSubsession();
+            else await subsession.moveBackToMainSession(participantId);
+            emit("breakoutRooms", readRooms());
+            return;
+          }
+          if (isMe) {
+            await subsession.joinSubsession(roomId);
+            emit("breakoutCurrent", engine.breakouts.current());
+          } else {
+            const inARoom = readRooms().some((r) => r.participants.some((p) => p.id === participantId));
+            if (inARoom && subsession.moveUserToSubsession) await subsession.moveUserToSubsession(participantId, roomId);
+            else await subsession.assignUserToSubsession(participantId, roomId);
+          }
           emit("breakoutRooms", readRooms());
           return;
         }
-        // Before opening: move them in our local list
-        const who = participants().find((p) => p.id === participantId);
-        pendingRooms = pendingRooms.map((r) => ({
-          ...r,
-          participants: [
-            ...r.participants.filter((p) => p.id !== participantId),
-            ...(r.id === roomId && who ? [{ id: who.id, name: who.name }] : []),
-          ],
-        }));
-        emit("breakoutRooms", pendingRooms);
+        // Before opening: remember the choice (survives Zoom refreshing its list)
+        pendingAssign.set(participantId, roomId);
+        emit("breakoutRooms", readRooms());
       },
       async open({ minutes, autoReturn = true }) {
-        const list = pendingRooms.map((r) => ({
+        const list = readRooms().map((r) => ({
           subsessionId: r.id,
           subsessionName: r.name,
           userList: r.participants.map((p) => ({ userId: p.id })),

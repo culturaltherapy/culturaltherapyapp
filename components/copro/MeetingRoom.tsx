@@ -172,6 +172,9 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
   const [speaker, setSpeaker] = React.useState<number | null>(null);
   const [sharer, setSharer] = React.useState<number | null>(null);
   const [panel, setPanel] = React.useState<Panel>(meeting.agenda_note_id ? "notes" : null);
+  const [unread, setUnread] = React.useState(0);
+  const panelRef = React.useRef<Panel>(panel);
+  React.useEffect(() => { panelRef.current = panel; if (panel === "chat") setUnread(0); }, [panel]);
   const [chat, setChat] = React.useState<{ from: string; text: string; at: number }[]>([]);
   const [toasts, setToasts] = React.useState<{ id: number; text: string }[]>([]);
   const [conn, setConn] = React.useState<string>("connected");
@@ -196,7 +199,13 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
       engine.on("participants", setPeople),
       engine.on("activeSpeaker", setSpeaker),
       engine.on("shareChange", setSharer),
-      engine.on("chat", (m) => setChat((c) => [...c.slice(-199), m])),
+      engine.on("chat", (m) => {
+        setChat((c) => [...c.slice(-199), m]);
+        if (!m.mine && panelRef.current !== "chat") {
+          setUnread((n) => n + 1);
+          toast(`${m.from}: ${m.text.length > 80 ? m.text.slice(0, 80) + "…" : m.text}`);
+        }
+      }),
       engine.on("connection", (s) => setConn(s)),
       engine.on("breakoutState", (s) => { setBoState(s); if (s !== "open") setCountdown(null); }),
       engine.on("breakoutRooms", setRooms),
@@ -286,6 +295,9 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
         {(["notes", "chat", "people", "actions"] as Panel[]).map((p) => (
           <Button key={p!} size="sm" variant={panel === p ? "primary" : "outline"} onClick={() => setPanel(panel === p ? null : p)} className="capitalize">
             {p === "actions" ? "Actions" : p}
+            {p === "chat" && unread > 0 && (
+              <span className="ml-1.5 rounded-full bg-terracotta text-white text-[11px] leading-none px-1.5 py-0.5" aria-label={`${unread} unread`}>{unread > 9 ? "9+" : unread}</span>
+            )}
           </Button>
         ))}
         {(isHost || myRoom) && engine.breakouts.supported() && (
@@ -296,7 +308,7 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
         {myRoom && <Button size="sm" variant="outline" onClick={() => engine.breakouts.askForHelp().then(() => toast("Asked the facilitator for help.")).catch(() => toast("Couldn't ask for help just now."))}>Ask for help</Button>}
         <Button size="sm" variant="danger" onClick={() => openCrisis(true)}>Crisis help</Button>
         <Button size="sm" variant="outline" onClick={() => onLeave(false)}>Leave</Button>
-        {isHost && <Button size="sm" variant="outline" onClick={() => { if (confirm("End the meeting for everyone?")) onLeave(true); }}>End for all</Button>}
+        {engine.breakouts.canManage() && <Button size="sm" variant="outline" onClick={() => { if (confirm("End the meeting for everyone?")) onLeave(true); }}>End for all</Button>}
       </div>
 
       {/* Toasts */}
@@ -394,9 +406,14 @@ function PeoplePanel({ engine, people, isHost }: { engine: VideoEngine; people: 
     <ul className="surface divide-y divide-line">
       {people.map((p) => (
         <li key={p.id} className="px-3 py-2 flex items-center justify-between gap-2 text-sm">
-          <span>{p.name}{p.isMe ? " (you)" : ""}{p.isHost ? " · facilitator" : ""}{p.muted ? " · muted" : ""}</span>
+          <span>{p.name}{p.isMe ? " (you)" : ""}{p.isMainHost ? " · host" : p.isHost ? " · co-host" : ""}{p.muted ? " · muted" : ""}</span>
           {isHost && !p.isMe && (
             <span className="flex gap-2">
+              {engine.breakouts.canManage() && (
+                <button className="text-xs text-ink3 hover:underline" onClick={() => {
+                  if (confirm(`Make ${p.name} the host? They'll run breakout rooms and can end the meeting. You'll become a co-host.`)) engine.makeHost(p.id).catch(() => undefined);
+                }}>Make host</button>
+              )}
               {!p.muted && <button className="text-xs text-terracotta hover:underline" onClick={() => engine.muteParticipant(p.id)}>Mute</button>}
               <button className="text-xs text-ink3 hover:text-crisis" onClick={() => { if (confirm(`Remove ${p.name} from the meeting?`)) engine.removeParticipant(p.id); }}>Remove</button>
             </span>
@@ -419,17 +436,40 @@ function BreakoutsPanel({ engine, people, isHost, state, rooms, myRoom, helpRequ
   const [message, setMessage] = React.useState("");
   const run = (fn: () => Promise<unknown>, fail: string) => fn().catch(() => toast(fail));
 
-  if (!isHost) {
+  if (!engine.breakouts.canManage()) {
+    const host = people.find((p) => p.isMainHost);
     return (
       <div className="surface p-4 text-sm space-y-2">
         <p>{myRoom ? `You're in ${myRoom.name}.` : "You're in the main meeting."}</p>
+        {isHost && (
+          <p className="text-ink3">
+            Only the host can run breakout rooms{host ? `, and ${host.name} is the host` : ""}.
+            {host ? " They can make you host from People." : ""}
+          </p>
+        )}
         {myRoom && <Button size="sm" variant="outline" onClick={() => run(() => engine.breakouts.leave(), "Couldn't go back right now.")}>Back to main meeting</Button>}
       </div>
     );
   }
 
-  const assigned = new Set(rooms.flatMap((r) => r.participants.map((p) => p.id)));
-  const unassigned = people.filter((p) => !assigned.has(p.id) && !p.isMe);
+  const roomOf = (id: number) => rooms.find((r) => r.participants.some((p) => p.id === id))?.id ?? "";
+  const isOpen = state === "open";
+  // Everyone, with a room picker that can be changed at any time
+  const whoGoesWhere = rooms.length > 0 && state !== "closing" && (
+    <div className="space-y-1.5">
+      <p className="eyebrow">{isOpen ? "Move someone" : "Who goes where"}</p>
+      {people.map((p) => (
+        <div key={p.id} className="flex items-center justify-between gap-2">
+          <span className="truncate">{p.name}{p.isMe ? " (you)" : ""}</span>
+          <Select aria-label={`Room for ${p.name}`} className="max-w-[11rem]" value={roomOf(p.id)}
+            onChange={(e) => run(() => engine.breakouts.assign(p.id, e.target.value), p.isMe ? "Couldn't join that room." : "Couldn't move them.")}>
+            <option value="">Main meeting</option>
+            {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </Select>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="surface p-4 space-y-4 text-sm">
@@ -465,24 +505,12 @@ function BreakoutsPanel({ engine, people, isHost, state, rooms, myRoom, helpRequ
           <div className="space-y-3">
             {rooms.map((r) => (
               <div key={r.id}>
-                <p className="font-medium">{r.name}</p>
+                <RoomName name={r.name} onRename={(n) => run(() => engine.breakouts.rename(r.id, n), "Couldn't rename the room.")} />
                 <p className="text-ink3">{r.participants.map((p) => p.name).join(", ") || "Nobody yet"}</p>
               </div>
             ))}
-            {unassigned.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="eyebrow">Not in a room yet</p>
-                {unassigned.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-2">
-                    <span>{p.name}</span>
-                    <Select aria-label={`Room for ${p.name}`} value="" onChange={(e) => run(() => engine.breakouts.assign(p.id, e.target.value), "Couldn't move them.")}>
-                      <option value="">Choose room</option>
-                      {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                    </Select>
-                  </div>
-                ))}
-              </div>
-            )}
+            <p className="text-xs text-ink3">You can rename rooms until you open them.</p>
+            {whoGoesWhere}
             <label className="block space-y-1"><span className="eyebrow block">Timer (minutes, optional)</span>
               <Input inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/\D/g, "").slice(0, 3))} />
             </label>
@@ -499,6 +527,7 @@ function BreakoutsPanel({ engine, people, isHost, state, rooms, myRoom, helpRequ
             </div>
           ))}
           {myRoom && <Button size="sm" variant="outline" onClick={() => run(() => engine.breakouts.leave(), "Couldn't go back.")}>Back to main meeting</Button>}
+          {whoGoesWhere}
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (message.trim()) { run(() => engine.breakouts.broadcast(message.trim()), "Couldn't send the message."); setMessage(""); } }}>
             <Input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Message all rooms" maxLength={500} />
             <Button size="sm" type="submit" disabled={!message.trim()}>Send</Button>
@@ -507,5 +536,16 @@ function BreakoutsPanel({ engine, people, isHost, state, rooms, myRoom, helpRequ
         </div>
       )}
     </div>
+  );
+}
+
+function RoomName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [value, setValue] = React.useState(name);
+  React.useEffect(() => setValue(name), [name]);
+  const save = () => { if (value.trim() && value.trim() !== name) onRename(value.trim()); else setValue(name); };
+  return (
+    <Input aria-label={`Rename ${name}`} value={value} maxLength={60} className="font-medium"
+      onChange={(e) => setValue(e.target.value)} onBlur={save}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }} />
   );
 }

@@ -11,8 +11,9 @@
 //
 // The caller sends { meetingId }. We check, with the service role, that the
 // meeting exists, isn't over or cancelled, and that the caller is a member of
-// its space (or a moderator). Facilitators and moderators get host/manager
-// powers (mute, remove, breakout rooms); everyone else joins as a participant.
+// its space (or a moderator). Facilitators get host/manager powers (mute,
+// remove, breakout rooms); everyone else, moderators included, joins as a
+// participant.
 // Later, a LiveKit branch can be added here without changing the app screens.
 
 // deno-lint-ignore-file no-explicit-any
@@ -89,7 +90,10 @@ Deno.serve(async (req: Request) => {
   const isModerator = profile?.is_moderator === true;
   if (!role && !isModerator) return json({ error: "Only members of this space can join." }, 403);
 
-  const canHost = role === "facilitator" || isModerator;
+  // Zoom allows one host, and only the host can run breakout rooms. Whoever joins
+  // first with host powers keeps them, so only facilitators get them; otherwise a
+  // moderator arriving first would take the room controls away from the facilitator.
+  const canHost = role === "facilitator";
   const iat = Math.floor(Date.now() / 1000) - 30;
   const exp = iat + 2 * 60 * 60; // Zoom requires between 30 minutes and 48 hours
   const token = await signHs256({
@@ -100,6 +104,9 @@ Deno.serve(async (req: Request) => {
     iat,
     exp,
     user_key: user.id.slice(0, 36),
+    // Marks moderators so the host's screen can make them managers (mute/remove)
+    // without giving them the one host role. Zoom allows up to 35 characters.
+    ...(isModerator && !canHost ? { user_identity: `mod:${user.id.replace(/-/g, "").slice(0, 31)}` } : {}),
     video_webrtc_mode: 1,   // WebRTC: no special browser headers needed
     audio_webrtc_mode: 1,
     cloud_recording_option: 0,
