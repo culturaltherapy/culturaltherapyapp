@@ -35,7 +35,6 @@ export type VideoEvents = {
   activeSpeaker: (id: number | null) => void;
   videoChange: (id: number, on: boolean) => void;
   shareChange: (id: number | null) => void;
-  chat: (msg: { from: string; text: string; at: number; mine?: boolean }) => void;
   connection: (state: "connected" | "reconnecting" | "closed" | "failed", reason?: string) => void;
   breakoutState: (state: BreakoutState) => void;
   breakoutRooms: (rooms: BreakoutRoom[]) => void;
@@ -70,7 +69,6 @@ export interface VideoEngine {
   isHost(): boolean;
   muteParticipant(id: number): Promise<void>;
   removeParticipant(id: number): Promise<void>;
-  sendChat(text: string): Promise<void>;
 
   /** Hand the host role to someone else. */
   makeHost(participantId: number): Promise<void>;

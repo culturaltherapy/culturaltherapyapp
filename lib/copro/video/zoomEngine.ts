@@ -138,10 +138,6 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       listen("active-speaker", (p) => emit("activeSpeaker", Array.isArray(p) && p[0] ? p[0].userId : null));
       listen("active-share-change", (p) => emit("shareChange", p.state === "Active" ? p.userId : null));
       listen("passively-stop-share", () => emit("shareChange", null));
-      listen("chat-on-message", (p) => emit("chat", {
-        from: p.sender?.name ?? "Member", text: p.message ?? "", at: p.timestamp ?? Date.now(),
-        mine: p.sender?.userId != null && p.sender.userId === client.getCurrentUserInfo?.()?.userId,
-      }));
       listen("connection-change", (p) => {
         if (!joined && p.state === "Closed") return;   // we chose to leave
         const map: Record<string, "connected" | "reconnecting" | "closed" | "failed"> = {
@@ -260,7 +256,6 @@ export async function createZoomEngine(): Promise<VideoEngine> {
     isHost: () => !!(client.isHost?.() || client.isManager?.()),
     async muteParticipant(id) { await stream?.muteAudio(id); },
     async removeParticipant(id) { await client.removeUser(id); },
-    async sendChat(text) { await client.getChatClient().sendToAll(text); },
 
     async makeHost(participantId) { await client.makeHost(participantId); emitParticipants(); },
 

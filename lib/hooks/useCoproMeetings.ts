@@ -1,6 +1,7 @@
 "use client";
 // Co-production phase 4 (migration 041): meetings, attendance, action items.
 
+import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 
@@ -270,5 +271,76 @@ export function useVideoMinutes(enabled: boolean) {
       if (error) throw error;
       return (data ?? []).map((r: any) => ({ network: r.network, participant_minutes: Number(r.participant_minutes) }));
     },
+  });
+}
+
+// ── Meeting chat (migration 043) ───────────────────────────────────────────
+// Chat lives in our own database, not in the video service, so the video
+// provider never receives it. Deleted automatically after 12 months.
+
+export type MeetingMessage = {
+  id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+  from: string;
+  mine: boolean;
+};
+
+export function useMeetingChat(meetingId: string | undefined) {
+  const qc = useQueryClient();
+  const key = ["copro_meeting_messages", meetingId];
+  const instance = React.useId().replace(/[^a-zA-Z0-9]/g, "");
+
+  React.useEffect(() => {
+    const supa = getSupabaseBrowser() as any;
+    if (!supa || !meetingId) return;
+    const ch = supa
+      .channel(`copro_meeting_messages_${meetingId}_${instance}`)
+      .on("postgres_changes",
+        { event: "INSERT", schema: "public", table: "copro_meeting_messages", filter: `meeting_id=eq.${meetingId}` },
+        () => qc.invalidateQueries({ queryKey: key }))
+      .subscribe();
+    return () => { supa.removeChannel(ch); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetingId, instance]);
+
+  return useQuery({
+    queryKey: key,
+    enabled: !!meetingId,
+    queryFn: async (): Promise<MeetingMessage[]> => {
+      const { supa, uid } = await session();
+      if (!supa || !meetingId) return [];
+      const { data, error } = await supa
+        .from("copro_meeting_messages")
+        .select("id, author_id, body, created_at, as_moderator, profiles(alias)")
+        .eq("meeting_id", meetingId)
+        .order("created_at", { ascending: true })
+        .limit(500);
+      if (error) throw error;
+      return (data ?? []).map((m: any) => ({
+        id: m.id,
+        author_id: m.author_id,
+        body: m.body,
+        created_at: m.created_at,
+        from: m.as_moderator ? "Moderator" : one<any>(m.profiles)?.alias ?? "Member",
+        mine: m.author_id === uid,
+      }));
+    },
+  });
+}
+
+export function useSendMeetingMessage(meetingId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: string) => {
+      const { supa, uid } = await session();
+      if (!supa || !uid || !meetingId) return;
+      const { error } = await supa
+        .from("copro_meeting_messages")
+        .insert({ meeting_id: meetingId, author_id: uid, body: body.trim().slice(0, 1000) });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["copro_meeting_messages", meetingId] }),
   });
 }

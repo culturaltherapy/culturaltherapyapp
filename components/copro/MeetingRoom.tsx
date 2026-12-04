@@ -15,7 +15,7 @@ import type { CoproSpace } from "@/lib/hooks/useCopro";
 import { useCreateCoproNote } from "@/lib/hooks/useCoproNotes";
 import {
   getVideoTicket, recordMeetingJoin, recordMeetingLeave, useSetMeetingStatus, useUpdateMeeting,
-  type CoproMeeting,
+  useMeetingChat, useSendMeetingMessage, type CoproMeeting, type MeetingMessage,
 } from "@/lib/hooks/useCoproMeetings";
 import { ActionItems } from "@/components/copro/MeetingsTab";
 
@@ -175,7 +175,9 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
   const [unread, setUnread] = React.useState(0);
   const panelRef = React.useRef<Panel>(panel);
   React.useEffect(() => { panelRef.current = panel; if (panel === "chat") setUnread(0); }, [panel]);
-  const [chat, setChat] = React.useState<{ from: string; text: string; at: number }[]>([]);
+  // Chat is kept in our own database, not sent through the video service
+  const { data: chat = [], isSuccess: chatLoaded } = useMeetingChat(meeting.id);
+  const seenChat = React.useRef<Set<string> | null>(null);
   const [toasts, setToasts] = React.useState<{ id: number; text: string }[]>([]);
   const [conn, setConn] = React.useState<string>("connected");
   const [boState, setBoState] = React.useState<BreakoutState>(engine.breakouts.state());
@@ -194,18 +196,26 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
   }, []);
 
+  // New chat messages from others: count them and show a toast (not the
+  // messages already there when you joined)
+  React.useEffect(() => {
+    if (!chatLoaded) return;
+    if (!seenChat.current) { seenChat.current = new Set(chat.map((m) => m.id)); return; }
+    for (const m of chat) {
+      if (seenChat.current.has(m.id)) continue;
+      seenChat.current.add(m.id);
+      if (!m.mine && panelRef.current !== "chat") {
+        setUnread((n) => n + 1);
+        toast(`${m.from}: ${m.body.length > 80 ? m.body.slice(0, 80) + "…" : m.body}`);
+      }
+    }
+  }, [chat, chatLoaded, toast]);
+
   React.useEffect(() => {
     const offs = [
       engine.on("participants", setPeople),
       engine.on("activeSpeaker", setSpeaker),
       engine.on("shareChange", setSharer),
-      engine.on("chat", (m) => {
-        setChat((c) => [...c.slice(-199), m]);
-        if (!m.mine && panelRef.current !== "chat") {
-          setUnread((n) => n + 1);
-          toast(`${m.from}: ${m.text.length > 80 ? m.text.slice(0, 80) + "…" : m.text}`);
-        }
-      }),
       engine.on("connection", (s) => setConn(s)),
       engine.on("breakoutState", (s) => { setBoState(s); if (s !== "open") setCountdown(null); }),
       engine.on("breakoutRooms", setRooms),
@@ -269,7 +279,7 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
               </span>
             </div>
             {panel === "notes" && <NotesPanel space={space} meeting={meeting} />}
-            {panel === "chat" && <ChatPanel engine={engine} messages={chat} />}
+            {panel === "chat" && <ChatPanel meetingId={meeting.id} messages={chat} />}
             {panel === "people" && <PeoplePanel engine={engine} people={people} isHost={isHost} />}
             {panel === "actions" && (
               <ActionItems space={space} meetings={[meeting]} meetingId={meeting.id}
@@ -384,20 +394,34 @@ function NotesPanel({ space, meeting }: { space: CoproSpace; meeting: CoproMeeti
   return <NoteEditor space={space} noteId={noteId} />;
 }
 
-function ChatPanel({ engine, messages }: { engine: VideoEngine; messages: { from: string; text: string; at: number }[] }) {
+function ChatPanel({ meetingId, messages }: { meetingId: string; messages: MeetingMessage[] }) {
   const [text, setText] = React.useState("");
+  const send = useSendMeetingMessage(meetingId);
   const endRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
+  const submit = () => {
+    const body = text.trim();
+    if (!body) return;
+    send.mutate(body, { onSuccess: () => setText("") });
+  };
   return (
     <div className="surface p-3 flex flex-col h-[60vh] lg:h-[70vh]">
-      <div className="flex-1 overflow-y-auto space-y-2 text-sm">
-        {messages.length === 0 && <p className="text-ink3">Messages here are only seen by people in the meeting{" "}(or your breakout room).</p>}
-        {messages.map((m, i) => <p key={i}><strong>{m.from}:</strong> {m.text}</p>)}
+      <p className="text-xs text-ink3 pb-2 border-b border-line">
+        Everyone in this meeting can read the chat, including people in breakout rooms.
+      </p>
+      <div className="flex-1 overflow-y-auto space-y-2 text-sm pt-2">
+        {messages.length === 0 && <p className="text-ink3">No messages yet.</p>}
+        {messages.map((m) => (
+          <p key={m.id}>
+            <strong>{m.mine ? "You" : m.from}:</strong> {m.body}
+          </p>
+        ))}
         <div ref={endRef} />
       </div>
-      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { engine.sendChat(text.trim().slice(0, 1000)).catch(() => undefined); setText(""); } }}>
+      {send.error && <p className="text-xs text-crisis mt-1">Couldn't send that. Please try again.</p>}
+      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message everyone" maxLength={1000} />
-        <Button size="sm" type="submit" disabled={!text.trim()}>Send</Button>
+        <Button size="sm" type="submit" disabled={!text.trim() || send.isPending}>Send</Button>
       </form>
     </div>
   );
