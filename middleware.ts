@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const PUBLIC_PATHS = ["/", "/signin", "/onboarding", "/auth/callback"];
+const PUBLIC_PATHS = ["/", "/signin", "/onboarding", "/auth/callback", "/auth/confirm"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

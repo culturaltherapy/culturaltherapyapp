@@ -30,7 +30,7 @@ export default function SignInPage() {
   // Back from /auth/callback with a link that didn't work
   React.useEffect(() => {
     if (new URLSearchParams(window.location.search).get("error") === "auth_failed") {
-      setErr("That link didn't work. Links expire after an hour, and need to be opened in the same browser you asked for them in. Please ask for a new one.");
+      setErr("That link didn't work. It may have expired or already been used. Please ask for a new one.");
     }
   }, []);
 
