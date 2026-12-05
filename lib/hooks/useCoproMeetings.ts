@@ -168,7 +168,17 @@ export type VideoTicket = {
 export async function getVideoTicket(meetingId: string): Promise<VideoTicket> {
   const { supa } = await session();
   if (!supa) throw new Error("Meetings need a connection to the app's database.");
-  const { data, error } = await supa.functions.invoke("video-token", { body: { meetingId } });
+  let { data, error } = await supa.functions.invoke("video-token", { body: { meetingId } });
+  // 401: the sign-in this browser holds has ended on the server (e.g. signed
+  // out elsewhere) though its pass hasn't run out yet. Try a fresh one once.
+  if (error && error.context?.status === 401) {
+    const { error: refreshError } = await supa.auth.refreshSession();
+    if (refreshError) {
+      await supa.auth.signOut({ scope: "local" });
+      throw new Error("Your sign-in has ended. Please sign in again.");
+    }
+    ({ data, error } = await supa.functions.invoke("video-token", { body: { meetingId } }));
+  }
   if (error) {
     let message = "We couldn't get you into the meeting.";
     try { message = (await error.context?.json())?.error ?? message; } catch { /* keep default */ }

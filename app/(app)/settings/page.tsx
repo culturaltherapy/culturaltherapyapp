@@ -41,7 +41,9 @@ export default function SettingsPage() {
   async function signOut() {
     const supa = getSupabaseBrowser();
     clearLocalDrafts();
-    if (supa) await supa.auth.signOut();
+    // Only this device: signing out on a shared or test browser mustn't end
+    // the person's sign-in on their phone or other browsers.
+    if (supa) await supa.auth.signOut({ scope: "local" });
     router.push("/signin");
   }
 

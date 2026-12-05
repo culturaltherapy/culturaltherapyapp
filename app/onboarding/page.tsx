@@ -730,7 +730,7 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
             onClick={async () => {
               const supa = getSupabaseBrowser();
               clearLocalDrafts();
-              if (supa) await supa.auth.signOut();
+              if (supa) await supa.auth.signOut({ scope: "local" });
               window.location.reload();
             }}
             className="text-sm text-ink3 hover:text-ink underline self-center"
