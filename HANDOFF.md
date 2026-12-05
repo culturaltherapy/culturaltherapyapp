@@ -173,6 +173,11 @@ flexible, more to operate.
   Pusher.
 - **Audio rooms (Village)** — **LiveKit** (open source, self-host or cloud).
   Recommended over 100ms / Daily for cost + control.
+- **Co-production video meetings** — **Zoom Video SDK** at launch, behind
+  our own `VideoEngine` layer (`lib/copro/video/`), switching to LiveKit
+  when usage justifies it. See §15.
+- **Co-production live notes** — Yjs over Supabase Realtime private
+  channels (no extra service). See §15.
 - **Push notifications** — Firebase Cloud Messaging (Android + web) +
   APNS (iOS) bridged via FCM.
 
@@ -518,6 +523,24 @@ flagged, an off-call mod joins the room **as a silent listener** and is
 able to mute speakers or end the room. Document this in the code of
 conduct walkthrough — users must know mods can join.
 
+### 6.6 Co-production video meeting safeguarding (built)
+- **Crisis help** is in the meeting controls and in every side panel, and
+  works inside breakout rooms. The crisis banner stays above the meeting.
+- **Ask for help** in a breakout room brings the facilitator in (the host
+  gets a pop-up and a "Go to room" button).
+- Moderators can join any meeting or breakout room. Moderators who aren't
+  members are shown as "Moderator". Every meeting shows "A moderator may be
+  present" and "Not recorded".
+- Cameras start on and microphones off; the join screen lets people turn
+  the camera off first.
+- **No recording, no transcription, no AI summaries.** Recording is off in
+  the video token (`cloud_recording_option: 0`). If recording is ever
+  added: consent before joining, a visible indicator, auto-delete after
+  90 days (§13.3).
+- Members agree to the **co-production code of conduct** (11 clauses,
+  signed off 2026-12-04) before any co-production screen; the database
+  refuses joining without it (migration 042).
+
 ---
 
 ## 7. Privacy & visibility — the rules
@@ -560,6 +583,9 @@ security.
   prompts, or course material. Members may use AI for accessibility
   (transcription, translation) but the platform itself does not generate
   content with an LLM.
+- No AI summaries of meetings, notes or documents either. Members must not
+  use AI note-takers in co-production meetings (co-production code of
+  conduct, clause 3).
 
 ---
 
@@ -598,7 +624,8 @@ captions (accessibility + safeguarding).
 - Payments (course fees, donations) — phase 2.
 - Translation of UI strings (English only at launch; design strings to be
   i18n-ready: no concatenation, use ICU MessageFormat).
-- Group video calls (audio rooms only at launch).
+- Group video calls — **except co-production meetings**, which have full
+  video by decision of 2026-12-03 (see §15). Tribes/Villages stay audio-only.
 - AI assistance features.
 
 ---
@@ -655,3 +682,92 @@ When opening a session with Claude Code, share:
 
 Open this project as the **design reference** alongside the new codebase
 so you can compare pixel-for-pixel as you port screens.
+
+---
+
+## 15. Co-production spaces (built, Dec 2026)
+
+A Teams-like place where lived-experience members **co-produce peer
+support**: discussions, documents, cross-referencing and corroboration,
+consent-based decisions, live co-edited notes, and video meetings with
+breakout rooms. Separate from Tribes and Villages. Menu item: **Co-produce**
+(`/coproduce`, `/coproduce/[id]`, `/coproduce/[id]/meeting/[meetingId]`).
+
+Signed-off plan: `drafts/Co-production-Plan-v3.docx` (2026-12-03). The
+Academy is hidden for now (`ACADEMY_VISIBLE=false` in `lib/features.ts`;
+moderators can still open it) and Co-produce takes its bottom-nav slot.
+
+### 15.1 Who can do what
+- **Start a space:** peer supporters (`is_peer_supporter`) and moderators.
+- **Roles:** facilitator (runs the space, approves members, hosts meetings),
+  contributor, observer (reads and attends, can't add content).
+- **Join:** request (approved by a facilitator) or invitation.
+- **Moderators** can see every space and join any meeting.
+- **Launch switch:** `app_config` flag `coproduction_enabled` (lived
+  experience) and `coproduction_carers_enabled` (carers, not built yet).
+  While a flag is off, only moderators see co-production.
+
+### 15.2 Database (migrations 038–043)
+| Migration | What |
+|---|---|
+| 038 | spaces, members, requests, discussions, documents (private `copro-docs` bucket, signed URLs) |
+| 039 | cross-references (`copro_links`), corroborations, consent decisions |
+| 040 | live notes (Yjs state + snapshots), Realtime Authorization for `copro-note:<id>` channels |
+| 041 | meetings, attendance, action items, `copro_video_minutes()` |
+| 042 | co-production code of conduct acceptances + triggers that refuse joining without it |
+| 043 | meeting chat (`copro_meeting_messages`) + nightly pg_cron job deleting chat and attendance older than 12 months |
+
+Each has a test script in `supabase/tests/` (`coproduction_phase1.sql` …,
+`coproduction_coc.sql`, `coproduction_meeting_chat.sql`): paste into the
+SQL Editor; it ends in a deliberate error listing PASS/FAIL and undoes all
+changes. Note: the phase 1–4 scripts predate 042 and fail at
+`create_copro_space` unless the test accounts accept the code of conduct
+first. All content tables support `mod_hide_content`.
+
+### 15.3 Video meetings
+- **Engine layer:** screens only talk to `VideoEngine`
+  (`lib/copro/video/types.ts`). `zoomEngine.ts` implements it with
+  `@zoom/videosdk`; a `livekitEngine.ts` can be added later without changing
+  the screens. No Zoom UI or branding is shown.
+- **Tokens:** Supabase Edge Function `video-token` checks the caller is a
+  space member or moderator and signs a short-lived Zoom JWT. Secrets
+  `ZOOM_VIDEO_SDK_KEY` / `ZOOM_VIDEO_SDK_SECRET` live in Supabase only.
+- **Zoom rules that shaped the code:** one host per session (only
+  facilitators get host; moderators get `user_key` `mod:<uuid>` and are made
+  co-hosts); only the host can run breakout rooms; co-hosts can't use Ask
+  for help; use `user_key`, not the deprecated `user_identity`. If a
+  moderator ends up holding host, their app hands it back to a facilitator.
+- **Chat is not sent to Zoom.** It is stored in our database (one chat per
+  meeting, including breakout rooms), so the privacy policy can say Zoom
+  never receives it.
+- **Retention:** meeting chat and attendance are deleted after 12 months
+  (pg_cron job `purge-old-copro-meeting-data`).
+
+### 15.4 Costs and the LiveKit switch
+- The video account is a **Zoom Build Platform free trial**: 20 one-off
+  credits (1 credit = £1), Video SDK at **£0.0028 per participant-minute**
+  (about 7,100 participant-minutes), trial ending 3 Dec 2027. There is no
+  longer a monthly free allowance. The team will move to Pay as you go when
+  the credits run out.
+- Moderators see an estimate of credits used, minutes left and this
+  month's minutes on `/admin/moderation`. Plan figures live in
+  `lib/copro/video/plan.ts`; update them when the plan changes.
+- Switching to LiveKit Cloud becomes cheaper at roughly **14,000
+  participant-minutes a month**: write `livekitEngine.ts`, add a LiveKit
+  branch to `video-token`, and set the engine. No data to migrate.
+
+### 15.5 Privacy and policy
+- Zoom is a processor for meeting audio/video. Its Global DPA is
+  incorporated into the Build Platform terms; UK transfers use the UK
+  Addendum to the EU SCCs.
+- Privacy-policy wording for video meetings was signed off on 2026-12-04;
+  the final version is `drafts/Privacy-Policy-Video-Meetings-Final.docx`.
+- Co-production code of conduct text: `lib/copro/coc.ts`. Don't reword it in
+  code — changes go back to the team, then bump the version in both
+  `lib/copro/coc.ts` and `copro_coc_version()` so everyone agrees again.
+
+### 15.6 Not built yet
+- The carers version (same tables with `networks='{carers}'`, Ubuntu motif,
+  its own flag and code of conduct).
+- `livekitEngine.ts`.
+- Optional: consent-gated recording, upload virus scanning.
