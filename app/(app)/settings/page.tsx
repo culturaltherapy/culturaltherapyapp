@@ -166,6 +166,18 @@ function ChangeEmailForm() {
 // ──────────────────────────────────────────────────────────────────
 function ChangePasswordForm() {
   const [open, setOpen] = React.useState(false);
+  // Arriving from a password reset email (/settings?reset=1)
+  const [fromReset, setFromReset] = React.useState(false);
+  const formRef = React.useRef<HTMLFormElement>(null);
+  React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reset") === "1") {
+      setFromReset(true);
+      setOpen(true);
+    }
+  }, []);
+  React.useEffect(() => {
+    if (fromReset && open) formRef.current?.scrollIntoView({ block: "center" });
+  }, [fromReset, open]);
   const [pass, setPass] = React.useState("");
   const [confirm, setConfirm] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -183,7 +195,7 @@ function ChangePasswordForm() {
       const { error } = await supa.auth.updateUser({ password: pass });
       if (error) throw error;
       setMsg("Password updated.");
-      setPass(""); setConfirm(""); setOpen(false);
+      setPass(""); setConfirm(""); setOpen(false); setFromReset(false);
     } catch (e: any) {
       setErr(e?.message ?? "Couldn't update password.");
     } finally { setBusy(false); }
@@ -201,7 +213,8 @@ function ChangePasswordForm() {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-md border border-line p-3 space-y-3">
+    <form ref={formRef} onSubmit={submit} className="rounded-md border border-line p-3 space-y-3">
+      {fromReset && <p className="text-sm text-ink">Choose a new password to finish resetting it.</p>}
       <Field label="New password" hint="At least 8 characters">
         <Input type="password" value={pass} onChange={(e) => setPass(e.target.value)} minLength={8} required />
       </Field>

@@ -27,6 +27,13 @@ export default function SignInPage() {
   const [msg, setMsg] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
 
+  // Back from /auth/callback with a link that didn't work
+  React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("error") === "auth_failed") {
+      setErr("That link didn't work. Links expire after an hour, and need to be opened in the same browser you asked for them in. Please ask for a new one.");
+    }
+  }, []);
+
   // Show banner if user completed onboarding before confirming email
   const hasPendingProfile = typeof window !== "undefined" && !!localStorage.getItem("ct_pending_profile");
 
@@ -85,13 +92,15 @@ export default function SignInPage() {
       } else if (mode === "magic") {
         const { error } = await supa.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: `${window.location.origin}${nextPath()}` }
+          // Through /auth/callback, which swaps the link's code for a session
+          options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}` }
         });
         if (error) throw error;
         setMsg("Check your inbox — link sent.");
       } else if (mode === "reset") {
         const { error } = await supa.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/signin`
+          // Signs them in through /auth/callback, then Settings asks for the new password
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/settings?reset=1")}`
         });
         if (error) throw error;
         setMsg("Reset link sent. Check your inbox.");
