@@ -16,11 +16,12 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
-import { timeAgo } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
 import { ReportTargetPreview } from "@/components/moderation/ReportTargetPreview";
 import { CallControls } from "@/components/calls/CallControls";
 import { useReportAuthor } from "@/lib/hooks/useReportAuthor";
-import { useVideoMinutes } from "@/lib/hooks/useCoproMeetings";
+import { useVideoMinutes, useVideoMinutesSince } from "@/lib/hooks/useCoproMeetings";
+import { VIDEO_PLAN, minutesToGbp } from "@/lib/copro/video/plan";
 
 // Tables that mod_hide_content() supports. Used to decide whether to show
 // the "Hide / Restore" button for a given report row.
@@ -371,22 +372,58 @@ function canonicalHrefFor(r: ModReport): string | null {
 }
 
 /**
- * Co-production video use this month. Meetings run on the Zoom Video SDK
- * (10,000 free participant-minutes a month); at about 24,000 a month,
- * LiveKit's $50 plan becomes cheaper (see the co-production plan).
+ * Co-production video use, for moderators only. Shows how much of the video
+ * account's free credits have been used (estimated from our attendance
+ * records) and this month's minutes. See lib/copro/video/plan.ts.
  */
 function VideoMinutesCard() {
   const { data: rows = [] } = useVideoMinutes(true);
-  const total = rows.reduce((n, r) => n + r.participant_minutes, 0);
+  const { data: months = [], isLoading } = useVideoMinutesSince(VIDEO_PLAN.startedOn, true);
+  const thisMonth = rows.reduce((n, r) => n + r.participant_minutes, 0);
   const label: Record<string, string> = { lived_experience: "Lived experience", carers: "Carers" };
+
+  const usedMinutes = months.reduce((n, m) => n + m.minutes, 0);
+  const usedGbp = minutesToGbp(usedMinutes);
+  const pct = Math.min(100, (usedGbp / VIDEO_PLAN.credits) * 100);
+  const leftMinutes = Math.max(0, Math.floor((VIDEO_PLAN.credits - usedGbp) / VIDEO_PLAN.gbpPerMinute));
+  const level = pct >= 100 ? "out" : pct >= 75 ? "low" : "ok";
+  const gbp = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
+  const ends = new Date(VIDEO_PLAN.endsOn).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
   return (
-    <section className="mt-6 surface p-4 text-sm flex flex-wrap items-baseline gap-x-6 gap-y-1">
-      <span className="eyebrow">Video this month</span>
-      <strong className="text-lg">{total.toLocaleString("en-GB")} participant-minutes</strong>
-      {rows.map((r) => <span key={r.network} className="text-ink2">{label[r.network] ?? r.network}: {r.participant_minutes.toLocaleString("en-GB")}</span>)}
-      <span className={total > 24000 ? "text-crisis" : total > 10000 ? "text-ochre" : "text-ink3"}>
-        {total > 24000 ? "Over 24,000: time to look at switching to LiveKit." : total > 10000 ? "Past Zoom's 10,000 free minutes: now paying per minute." : "Within Zoom's 10,000 free minutes."}
-      </span>
+    <section className="mt-6 surface p-4 text-sm space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="eyebrow">Video meetings · {VIDEO_PLAN.name}</span>
+        <a href={VIDEO_PLAN.usageUrl} target="_blank" rel="noreferrer" className="text-terracotta underline text-xs">Exact usage on Zoom</a>
+      </div>
+
+      <div>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <strong className="text-lg">{isLoading ? "…" : `${gbp(usedGbp)} of ${gbp(VIDEO_PLAN.credits)}`}</strong>
+          <span className="text-ink2">free credits used (estimate)</span>
+        </div>
+        <div className="mt-2 h-2 rounded-full bg-line overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Free video credits used">
+          <div className={cn("h-full", level === "out" ? "bg-crisis" : level === "low" ? "bg-ochre" : "bg-forest")} style={{ width: `${pct}%` }} />
+        </div>
+        <p className={cn("mt-2", level === "out" ? "text-crisis" : level === "low" ? "text-ochre" : "text-ink3")}>
+          {level === "out"
+            ? "The free credits are probably used up, so meetings may stop connecting. Check Zoom, and move to Pay as you go when you're ready."
+            : `About ${leftMinutes.toLocaleString("en-GB")} participant-minutes left${level === "low" ? ". Running low: plan the move to Pay as you go." : "."}`}
+          {" "}The free trial ends on {ends}.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-line pt-3">
+        <span className="text-ink2">This month:</span>
+        <strong>{thisMonth.toLocaleString("en-GB")} participant-minutes ({gbp(minutesToGbp(thisMonth))})</strong>
+        {rows.map((r) => <span key={r.network} className="text-ink2">{label[r.network] ?? r.network}: {r.participant_minutes.toLocaleString("en-GB")}</span>)}
+        {thisMonth > VIDEO_PLAN.livekitMonthlyMinutes && (
+          <span className="text-ochre">Over {VIDEO_PLAN.livekitMonthlyMinutes.toLocaleString("en-GB")} a month: switching to LiveKit would now be cheaper.</span>
+        )}
+      </div>
+      <p className="text-xs text-ink3">
+        Counted from who joined and left each meeting. 10 people in a 1-hour meeting is 600 participant-minutes ({gbp(minutesToGbp(600))}).
+      </p>
     </section>
   );
 }

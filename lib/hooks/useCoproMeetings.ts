@@ -274,6 +274,35 @@ export function useVideoMinutes(enabled: boolean) {
   });
 }
 
+/**
+ * Participant-minutes since the video plan started, month by month (moderators
+ * only). An estimate from our attendance records; Zoom's usage page is exact.
+ */
+export function useVideoMinutesSince(since: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["copro_video_minutes_since", since],
+    enabled,
+    queryFn: async (): Promise<{ month: string; minutes: number }[]> => {
+      const { supa } = await session();
+      if (!supa) return [];
+      const months: string[] = [];
+      const d = new Date(since.slice(0, 7) + "-01T00:00:00Z");
+      const now = new Date();
+      while (d <= now && months.length < 36) {
+        months.push(d.toISOString().slice(0, 10));
+        d.setUTCMonth(d.getUTCMonth() + 1);
+      }
+      const results = await Promise.all(months.map(async (m) => {
+        const { data, error } = await supa.rpc("copro_video_minutes", { p_month: m });
+        if (error) throw error;
+        const minutes = (data ?? []).reduce((n: number, r: any) => n + Number(r.participant_minutes), 0);
+        return { month: m, minutes };
+      }));
+      return results;
+    },
+  });
+}
+
 // ── Meeting chat (migration 043) ───────────────────────────────────────────
 // Chat lives in our own database, not in the video service, so the video
 // provider never receives it. Deleted automatically after 12 months.
