@@ -4,31 +4,55 @@
 // joining, asking to join or starting a space without it (migration 042).
 
 import * as React from "react";
+import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { useActiveNetwork } from "@/lib/networks";
+import { useActiveNetwork, type NetworkKind } from "@/lib/networks";
 import { COPRO_COC } from "@/lib/copro/coc";
+import { useCoproSpace } from "@/lib/hooks/useCopro";
 import { useCoproCocAccepted, useAcceptCoproCoc } from "@/lib/hooks/useCoproCoc";
 import { CoproMotif, useCoproAvailable } from "@/components/copro/shared";
 
+// Inside a space (and its meetings) the space's own networks decide which code
+// of conduct applies, as the database does (copro_coc_required). Elsewhere,
+// the network the member is browsing.
 export function CoproCoCGate({ children }: { children: React.ReactNode }) {
-  const { network } = useActiveNetwork();
-  const { available, loading } = useCoproAvailable(network);
-  const { data: accepted, isLoading, error } = useCoproCocAccepted(network, available);
+  const { network: active } = useActiveNetwork();
+  const params = useParams<{ id?: string }>();
+  const spaceId = params?.id;
+  const { data: space, isLoading: spaceLoading } = useCoproSpace(spaceId);
+  const networks: readonly NetworkKind[] = spaceId ? (space?.networks ?? []) : [active];
 
-  // Not open yet: the pages show "Coming soon" themselves
-  if (loading || !available) return <>{children}</>;
-  if (isLoading) {
+  const checks = [
+    useNetworkCoc("lived_experience", networks.includes("lived_experience")),
+    useNetworkCoc("carers", networks.includes("carers")),
+  ];
+
+  // Not open yet or not visible: the pages show their own message
+  if ((spaceId && spaceLoading) || checks.some((c) => c.pending)) {
     return <div className="flex justify-center py-16"><div className="h-6 w-6 rounded-full border-2 border-terracotta border-t-transparent animate-spin" /></div>;
   }
-  if (error) {
+  if (checks.some((c) => c.error)) {
     return <p className="py-16 text-center text-ink2">We couldn't load the code of conduct. Please reload the page.</p>;
   }
-  if (accepted) return <>{children}</>;
-  return <CoproCoC network={network} />;
+  const needed = checks.find((c) => c.needed);
+  if (needed) return <CoproCoC key={needed.network} network={needed.network} />;
+  return <>{children}</>;
 }
 
-function CoproCoC({ network }: { network: ReturnType<typeof useActiveNetwork>["network"] }) {
+function useNetworkCoc(network: NetworkKind, inUse: boolean) {
+  const { available, loading } = useCoproAvailable(network);
+  const enabled = inUse && available;
+  const q = useCoproCocAccepted(network, enabled);
+  return {
+    network,
+    pending: inUse && (loading || (enabled && q.isLoading)),
+    error: enabled && !!q.error,
+    needed: enabled && q.data === false,
+  };
+}
+
+function CoproCoC({ network }: { network: NetworkKind }) {
   const clauses = COPRO_COC[network] ?? [];
   const [visited, setVisited] = React.useState<Record<string, boolean>>({});
   const [agreed, setAgreed] = React.useState(false);

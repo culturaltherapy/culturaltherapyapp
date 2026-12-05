@@ -33,6 +33,13 @@ export const CORROBORATION_LABEL: Record<CorroborationKind, string> = {
   questions_this: "I question this",
 };
 
+// Carers have cared through something rather than lived it themselves, so a
+// carers-only space words the first kind differently. Same stored value.
+export function corroborationLabel(kind: CorroborationKind, networks: readonly string[] = []) {
+  if (kind === "lived_this_too" && !networks.includes("lived_experience")) return "I've been through this too";
+  return CORROBORATION_LABEL[kind];
+}
+
 export type Corroboration = {
   id: string;
   space_id: string;

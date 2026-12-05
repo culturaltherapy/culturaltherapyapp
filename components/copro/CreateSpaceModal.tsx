@@ -43,7 +43,7 @@ export function CreateSpaceModal({ open, onClose, network }: { open: boolean; on
       }
     >
       <div className="space-y-4">
-        <Field label="Name" hint="e.g. A peer support guide for families">
+        <Field label="Name" hint={network === "carers" ? "e.g. A guide for new carers" : "e.g. A peer support guide for families"}>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
         </Field>
         <Field label="Purpose (optional)" hint="What is this space for?">

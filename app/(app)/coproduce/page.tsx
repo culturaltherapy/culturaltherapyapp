@@ -42,9 +42,11 @@ export default function CoproducePage() {
             Co-production spaces · {NETWORK_LABEL[network]}
             <span className="text-terracotta"><CoproMotif network={network} /></span>
           </p>
-          <h1 className="font-display text-4xl sm:text-5xl mt-2 leading-tight max-w-[20ch]">Make peer support together.</h1>
+          <h1 className="font-display text-4xl sm:text-5xl mt-2 leading-tight max-w-[20ch]">{network === "carers" ? "Make carer support together." : "Make peer support together."}</h1>
           <p className="text-ink2 mt-2 max-w-prose">
-            Share what you know, gather documents, and shape guidance with people who've lived it.
+            {network === "carers"
+              ? "Share what you know, gather documents, and shape guidance with other carers."
+              : "Share what you know, gather documents, and shape guidance with people who've lived it."}
           </p>
           {!open && (
             <p className="mt-3 text-xs text-ochre">Moderator preview: co-production isn't switched on for members yet.</p>

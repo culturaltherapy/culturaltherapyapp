@@ -12,7 +12,7 @@ import type { CoproSpace } from "@/lib/hooks/useCopro";
 import {
   useCoproLinks, useAddCoproLink, useDeleteCoproLink,
   useCorroborations, useAddCorroboration, useDeleteCorroboration, useCoproItemIndex,
-  CORROBORATION_LABEL, ITEM_TYPE_LABEL, ITEM_TAB,
+  CORROBORATION_LABEL, corroborationLabel, ITEM_TYPE_LABEL, ITEM_TAB,
   type CoproItemType, type CorroborationKind, type CoproItemRef,
 } from "@/lib/hooks/useCoproKnowledge";
 
@@ -58,7 +58,7 @@ function CorroborationSection({ space, itemType, itemId, canWrite }: { space: Co
         <>
           <p className="mt-1 text-sm text-ink2">
             Corroborated by {new Set(mine.filter((c) => c.kind !== "questions_this").map((c) => c.created_by)).size}
-            {" · "}{counts.map((x) => `${CORROBORATION_LABEL[x.k]} (${x.n})`).join(" · ")}
+            {" · "}{counts.map((x) => `${corroborationLabel(x.k, space.networks)} (${x.n})`).join(" · ")}
           </p>
           <ul className="mt-3 space-y-2">
             {mine.map((c) => {
@@ -66,7 +66,7 @@ function CorroborationSection({ space, itemType, itemId, canWrite }: { space: Co
               return (
                 <li key={c.id} className="text-sm">
                   <div className="flex items-start justify-between gap-2">
-                    <span><strong>{c.alias}</strong> · {CORROBORATION_LABEL[c.kind]}</span>
+                    <span><strong>{c.alias}</strong> · {corroborationLabel(c.kind, space.networks)}</span>
                     {c.created_by === userId ? (
                       <button onClick={() => del.mutate({ id: c.id, spaceId: space.id })} className="text-xs text-ink3 hover:text-crisis">Remove</button>
                     ) : (
@@ -133,7 +133,7 @@ function AddCorroboration({ space, itemType, itemId, onClose, documents }: {
           {KINDS.map((k) => (
             <label key={k} className="flex items-start gap-3 text-[15px]">
               <input type="radio" className="mt-1 accent-terracotta" checked={kind === k} onChange={() => setKind(k)} />
-              <span>{CORROBORATION_LABEL[k]}</span>
+              <span>{corroborationLabel(k, space.networks)}</span>
             </label>
           ))}
         </fieldset>

@@ -109,11 +109,11 @@ begin
     then E'\nPASS 10: after agreeing, the invitation can be accepted'
     else E'\nFAIL 10: could not accept the invitation after agreeing' end;
 
-  -- ── Carers have no co-production code yet ───────────────────
-  results := results || case when public.copro_coc_version('carers') is null
-                              and public.has_accepted_copro_coc(c, 'carers')
-    then E'\nPASS 11: the carers network has no co-production code of conduct yet'
-    else E'\nFAIL 11: carers are being asked for a code of conduct that doesn''t exist' end;
+  -- ── Carers have their own code (migration 044) ──────────────
+  results := results || case when public.copro_coc_version('carers') is not null
+                              and not public.has_accepted_copro_coc(c, 'carers')
+    then E'\nPASS 11: agreeing to the lived experience code doesn''t count for carers'
+    else E'\nFAIL 11: the carers code of conduct isn''t being asked for' end;
 
   raise exception 'TEST RESULTS (all test changes have been undone):%', results;
 end $$;

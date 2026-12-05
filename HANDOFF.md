@@ -537,9 +537,12 @@ conduct walkthrough — users must know mods can join.
   the video token (`cloud_recording_option: 0`). If recording is ever
   added: consent before joining, a visible indicator, auto-delete after
   90 days (§13.3).
-- Members agree to the **co-production code of conduct** (11 clauses,
-  signed off 2026-12-04) before any co-production screen; the database
-  refuses joining without it (migration 042).
+- Members agree to the **co-production code of conduct** before any
+  co-production screen; the database refuses joining without it. Each
+  network has its own: lived experience (11 clauses, signed off
+  2026-12-04, migration 042) and carers (14 clauses, signed off
+  2026-12-05, migration 044). Inside a space, the space's networks decide
+  which code applies; a space covering both asks for both.
 
 ---
 
@@ -698,16 +701,19 @@ Academy is hidden for now (`ACADEMY_VISIBLE=false` in `lib/features.ts`;
 moderators can still open it) and Co-produce takes its bottom-nav slot.
 
 ### 15.1 Who can do what
-- **Start a space:** peer supporters (`is_peer_supporter`) and moderators.
+- **Start a space:** peer supporters (`is_peer_supporter`) and moderators;
+  in the carers network, moderators only for now.
+- **Carers version:** the same feature with `networks='{carers}'`, the
+  Ubuntu motif and carer wording on the co-production screens.
 - **Roles:** facilitator (runs the space, approves members, hosts meetings),
   contributor, observer (reads and attends, can't add content).
 - **Join:** request (approved by a facilitator) or invitation.
 - **Moderators** can see every space and join any meeting.
 - **Launch switch:** `app_config` flag `coproduction_enabled` (lived
-  experience) and `coproduction_carers_enabled` (carers, not built yet).
+  experience) and `coproduction_carers_enabled` (carers).
   While a flag is off, only moderators see co-production.
 
-### 15.2 Database (migrations 038–043)
+### 15.2 Database (migrations 038–044)
 | Migration | What |
 |---|---|
 | 038 | spaces, members, requests, discussions, documents (private `copro-docs` bucket, signed URLs) |
@@ -716,9 +722,11 @@ moderators can still open it) and Co-produce takes its bottom-nav slot.
 | 041 | meetings, attendance, action items, `copro_video_minutes()` |
 | 042 | co-production code of conduct acceptances + triggers that refuse joining without it |
 | 043 | meeting chat (`copro_meeting_messages`) + nightly pg_cron job deleting chat and attendance older than 12 months |
+| 044 | carers co-production code of conduct version (`copro_coc_version('carers')`) |
 
 Each has a test script in `supabase/tests/` (`coproduction_phase1.sql` …,
-`coproduction_coc.sql`, `coproduction_meeting_chat.sql`): paste into the
+`coproduction_coc.sql`, `coproduction_meeting_chat.sql`,
+`coproduction_carers_coc.sql`): paste into the
 SQL Editor; it ends in a deliberate error listing PASS/FAIL and undoes all
 changes. Note: the phase 1–4 scripts predate 042 and fail at
 `create_copro_space` unless the test accounts accept the code of conduct
