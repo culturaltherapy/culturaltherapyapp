@@ -26,6 +26,15 @@ export default function SignInPage() {
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  // Google sign-in is on its way: a second tap would start a second sign-in
+  // and make the first one fail when Google sends the person back.
+  const [oauthBusy, setOauthBusy] = React.useState(false);
+  // Coming back with the browser's Back button from Google: allow a new try
+  React.useEffect(() => {
+    const reset = (e: PageTransitionEvent) => { if (e.persisted) setOauthBusy(false); };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
 
   // Back from /auth/callback with a link that didn't work
   React.useEffect(() => {
@@ -74,7 +83,11 @@ export default function SignInPage() {
       if (mode === "signin") {
         const { error } = await supa.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        router.push(nextPath());
+        // A full page load, not router.push: the app may have remembered the
+        // "not signed in, go to /signin" answer for this page from a moment
+        // ago, which made people sign in twice.
+        window.location.assign(nextPath());
+        return;
       } else if (mode === "signup") {
         const { data, error } = await supa.auth.signUp({ email, password });
         if (error) throw error;
@@ -113,12 +126,14 @@ export default function SignInPage() {
   }
 
   async function oauth(provider: "google") {
+    if (oauthBusy) return;
     const supa = getSupabaseBrowser();
     if (!supa) {
       // Demo path
       router.push("/home");
       return;
     }
+    setOauthBusy(true);
     const { data, error } = await supa.auth.signInWithOAuth({
       provider,
       options: {
@@ -129,6 +144,7 @@ export default function SignInPage() {
       },
     });
     if (error) {
+      setOauthBusy(false);
       console.error("signInWithOAuth error:", error);
       alert(`Couldn't start Google sign-in: ${error.message}`);
       return;
@@ -175,9 +191,10 @@ export default function SignInPage() {
               <div className="mt-7 space-y-2.5">
                 <button
                   onClick={() => oauth("google")}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-md border border-line bg-bone px-4 py-2.5 text-[15px] font-medium hover:bg-ink/5"
+                  disabled={oauthBusy}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-md border border-line bg-bone px-4 py-2.5 text-[15px] font-medium hover:bg-ink/5 disabled:opacity-60"
                 >
-                  <GoogleIcon /> Continue with Google
+                  <GoogleIcon /> {oauthBusy ? "Opening Google…" : "Continue with Google"}
                 </button>
                 <div className="my-4 flex items-center gap-3 text-xs text-ink3">
                   <span className="h-px bg-line flex-1" />
