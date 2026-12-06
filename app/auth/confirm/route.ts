@@ -9,6 +9,8 @@ import { safeNext } from "@/lib/safeNext";
 //   Reset Password  type=recovery                       → Settings, new password
 //   Magic Link      type=email&redirect_to={{ .RedirectTo }} → where they were going
 //   Confirm signup  type=email                          → onboarding
+//     (a new account: onboarding asks for the account before any answers,
+//      so nothing is lost if the email is opened on another device)
 // /auth/callback is still used for Google sign-in.
 const TYPES: EmailOtpType[] = ["recovery", "magiclink", "email"];
 

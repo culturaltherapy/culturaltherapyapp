@@ -753,7 +753,7 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
       if (error) throw error;
       if (!data.session) {
         // Email confirmation required — Supabase is configured with confirmations on
-        setMsg("Check your inbox and confirm your email, then come back to continue.");
+        setMsg("Check your inbox and tap the link to confirm your email. It signs you in and brings you back here to continue, on any device.");
         setBusy(false);
         return;
       }

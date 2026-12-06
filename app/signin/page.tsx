@@ -97,7 +97,7 @@ export default function SignInPage() {
         supa.functions.invoke("send-account-emails", { body: {} }).catch(() => undefined);
         // If session is null, Supabase requires email confirmation first
         if (!data.session) {
-          setMsg("Check your inbox — confirm your email, then sign in.");
+          setMsg("Check your inbox and tap the link to confirm your email. It signs you in and takes you to onboarding.");
           setBusy(false);
           return;
         }
