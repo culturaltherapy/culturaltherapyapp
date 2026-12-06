@@ -713,7 +713,7 @@ moderators can still open it) and Co-produce takes its bottom-nav slot.
   experience) and `coproduction_carers_enabled` (carers).
   While a flag is off, only moderators see co-production.
 
-### 15.2 Database (migrations 038–044)
+### 15.2 Database (migrations 038–045)
 | Migration | What |
 |---|---|
 | 038 | spaces, members, requests, discussions, documents (private `copro-docs` bucket, signed URLs) |
@@ -723,10 +723,11 @@ moderators can still open it) and Co-produce takes its bottom-nav slot.
 | 042 | co-production code of conduct acceptances + triggers that refuse joining without it |
 | 043 | meeting chat (`copro_meeting_messages`) + nightly pg_cron job deleting chat and attendance older than 12 months |
 | 044 | carers co-production code of conduct version (`copro_coc_version('carers')`) |
+| 045 | pg_cron job every 15 min ends meetings left "live" 2h+ past their planned end with no join in the last hour; open attendance closed at the planned end |
 
 Each has a test script in `supabase/tests/` (`coproduction_phase1.sql` …,
 `coproduction_coc.sql`, `coproduction_meeting_chat.sql`,
-`coproduction_carers_coc.sql`): paste into the
+`coproduction_carers_coc.sql`, `coproduction_end_forgotten_meetings.sql`): paste into the
 SQL Editor; it ends in a deliberate error listing PASS/FAIL and undoes all
 changes. Note: the phase 1–4 scripts predate 042 and fail at
 `create_copro_space` unless the test accounts accept the code of conduct
