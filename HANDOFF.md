@@ -720,7 +720,9 @@ moderators can still open it) and Co-produce takes its bottom-nav slot.
 
 ### 15.1 Who can do what
 - **Start a space:** peer supporters (`is_peer_supporter`) and moderators;
-  in the carers network, moderators only for now.
+  in the carers network, Carer Supporters (`is_carer_supporter`) and
+  moderators. Moderators appoint Carer Supporters on `/admin/moderation`
+  (audit logged); later the Academy carers track will lead to the same role.
 - **Carers version:** the same feature with `networks='{carers}'`, the
   Ubuntu motif and carer wording on the co-production screens.
 - **Roles:** facilitator (runs the space, approves members, hosts meetings),
@@ -731,7 +733,7 @@ moderators can still open it) and Co-produce takes its bottom-nav slot.
   experience) and `coproduction_carers_enabled` (carers).
   While a flag is off, only moderators see co-production.
 
-### 15.2 Database (migrations 038–045)
+### 15.2 Database (migrations 038–047)
 | Migration | What |
 |---|---|
 | 038 | spaces, members, requests, discussions, documents (private `copro-docs` bucket, signed URLs) |
@@ -742,10 +744,11 @@ moderators can still open it) and Co-produce takes its bottom-nav slot.
 | 043 | meeting chat (`copro_meeting_messages`) + nightly pg_cron job deleting chat and attendance older than 12 months |
 | 044 | carers co-production code of conduct version (`copro_coc_version('carers')`) |
 | 045 | pg_cron job every 15 min ends meetings left "live" 2h+ past their planned end with no join in the last hour; open attendance closed at the planned end |
+| 047 | Carer Supporters: `profiles.is_carer_supporter` (moderator-only, guarded), `set_carer_supporter`, `mod_carer_supporters`, `can_start_copro_space` for carers |
 
 Each has a test script in `supabase/tests/` (`coproduction_phase1.sql` …,
 `coproduction_coc.sql`, `coproduction_meeting_chat.sql`,
-`coproduction_carers_coc.sql`, `coproduction_end_forgotten_meetings.sql`): paste into the
+`coproduction_carers_coc.sql`, `coproduction_end_forgotten_meetings.sql`, `carer_supporters.sql`): paste into the
 SQL Editor; it ends in a deliberate error listing PASS/FAIL and undoes all
 changes. Note: the phase 1–4 scripts predate 042 and fail at
 `create_copro_space` unless the test accounts accept the code of conduct

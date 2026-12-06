@@ -22,6 +22,8 @@ import { CallControls } from "@/components/calls/CallControls";
 import { useReportAuthor } from "@/lib/hooks/useReportAuthor";
 import { useVideoMinutes, useVideoMinutesSince } from "@/lib/hooks/useCoproMeetings";
 import { VIDEO_PLAN, minutesToGbp } from "@/lib/copro/video/plan";
+import { Input } from "@/components/ui/Field";
+import { useCarerSupporters, useSetCarerSupporter } from "@/lib/hooks/useCarerSupporters";
 
 // Tables that mod_hide_content() supports. Used to decide whether to show
 // the "Hide / Restore" button for a given report row.
@@ -134,6 +136,7 @@ function ModerationQueue({
       </header>
 
       <VideoMinutesCard />
+      <CarerSupportersCard />
 
       <div className="mt-6 flex flex-wrap gap-2">
         {(["open", "triaged", "actioned", "dismissed"] as ReportStatus[]).map((tab) => (
@@ -376,6 +379,77 @@ function canonicalHrefFor(r: ModReport): string | null {
  * account's free credits have been used (estimated from our attendance
  * records) and this month's minutes. See lib/copro/video/plan.ts.
  */
+// Moderators appoint Carer Supporters (migration 047). Today the role lets a
+// carer start carers co-production spaces; the Academy carers track will
+// lead to the same role later.
+function CarerSupportersCard() {
+  const [query, setQuery] = React.useState("");
+  const [debounced, setDebounced] = React.useState("");
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebounced(query), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+  const { data: rows = [], isLoading } = useCarerSupporters(debounced);
+  const set = useSetCarerSupporter();
+  const [err, setErr] = React.useState<string | null>(null);
+  const searching = debounced.trim().length > 0;
+
+  async function toggle(id: string, alias: string, on: boolean) {
+    setErr(null);
+    const ask = on
+      ? `Make ${alias} a Carer Supporter? They'll be able to start carers co-production spaces.`
+      : `Remove ${alias} as a Carer Supporter? Spaces they already started stay as they are.`;
+    if (!confirm(ask)) return;
+    try { await set.mutateAsync({ userId: id, on }); }
+    catch (e: any) { setErr(e?.message ?? "That didn't work. Please try again."); }
+  }
+
+  return (
+    <section className="mt-4 surface p-4 text-sm space-y-3">
+      <div>
+        <span className="eyebrow">Carer Supporters</span>
+        <p className="text-ink2 mt-1">Carers you appoint can start carers co-production spaces. Every change is written to the audit log.</p>
+      </div>
+      <Input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Find a carer by username"
+        aria-label="Find a carer by username"
+        maxLength={60}
+      />
+      {err && <p className="text-crisis">{err}</p>}
+      {isLoading ? (
+        <p className="text-ink3">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-ink3">{searching ? "No carers with that username." : "No Carer Supporters yet. Search for a carer to appoint one."}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {rows.map((r) => {
+            const alias = r.alias ?? "Member";
+            return (
+              <li key={r.id} className="py-2 flex items-center justify-between gap-3">
+                <Link href={`/profile/${r.id}`} className="flex items-center gap-2 min-w-0">
+                  <Avatar name={alias} src={r.avatar_url ?? undefined} size={28} />
+                  <span className="truncate">{alias}</span>
+                  {r.is_carer_supporter && <Chip className="border-forest text-forest">Carer Supporter</Chip>}
+                </Link>
+                <Button
+                  size="sm"
+                  variant={r.is_carer_supporter ? "outline" : "secondary"}
+                  disabled={set.isPending}
+                  onClick={() => toggle(r.id, alias, !r.is_carer_supporter)}
+                >
+                  {r.is_carer_supporter ? "Remove" : "Make Carer Supporter"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function VideoMinutesCard() {
   const { data: rows = [] } = useVideoMinutes(true);
   const { data: months = [], isLoading } = useVideoMinutesSince(VIDEO_PLAN.startedOn, true);

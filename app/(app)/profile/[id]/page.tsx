@@ -140,6 +140,9 @@ export default function ViewProfile() {
               {network === "carers"
                 ? <CarerChips presence={carerPresence} />
                 : tags.map((t) => <Chip key={t}>{t}</Chip>)}
+              {network === "carers" && (profile as any)?.is_carer_supporter && (
+                <Chip className="border-forest text-forest">Carer Supporter</Chip>
+              )}
               {verified && <Chip className="border-forest text-forest">ID verified</Chip>}
             </div>
           </div>
