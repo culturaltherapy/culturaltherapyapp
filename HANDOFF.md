@@ -191,6 +191,24 @@ flexible, more to operate.
   primary, lived-experience overlap secondary).
 - v2: Typesense or Meilisearch when the index gets too slow.
 
+### 3.6 Sign-in and account emails (as built, Dec 2026)
+- **Email confirmation is ON** (Supabase → Authentication → Email →
+  "Confirm email", 2026-12-06). Accounts made before then count as confirmed.
+- **Email links work on any device.** The Supabase templates link to
+  `/auth/confirm?token_hash={{ .TokenHash }}&type=…`, which swaps the token
+  for a session (`verifyOtp`):
+  - Reset Password `type=recovery` → Settings with the new-password form
+  - Magic Link `type=email&redirect_to={{ .RedirectTo }}` → where they were going
+  - Confirm signup `type=email` → onboarding
+
+  Google sign-in still goes through `/auth/callback`.
+- **Welcome email** (`send-account-emails`, template `welcome_signup`) is
+  queued when the email is confirmed (migration 046), or at once for Google.
+  Its button opens `/onboarding?from=email`, which asks a signed-out person to
+  sign in rather than create an account again.
+- **Sign-out is per device** (`signOut({ scope: "local" })`); deactivating an
+  account still ends every session.
+
 ---
 
 ## 4. Data model (Postgres)
