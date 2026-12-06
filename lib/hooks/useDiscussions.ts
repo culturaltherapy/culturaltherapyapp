@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { discussionRooms as mockRooms } from "@/lib/mock-data";
 import { spaceInNetwork, type NetworkKind } from "@/lib/networks";
+import { useLiveTable } from "@/lib/realtime";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Rooms
@@ -44,6 +45,13 @@ export function useDiscussionRooms(network?: NetworkKind) {
 // Threads — top-level discussion_posts in a room (parent_id IS NULL)
 // ─────────────────────────────────────────────────────────────────────────────
 export function useDiscussionThreads(roomId: string) {
+  // Live: new threads and reply counts update without refreshing
+  useLiveTable({
+    name: "discussion_room",
+    table: "discussion_posts",
+    filter: roomId ? `room_id=eq.${roomId}` : null,
+    queryKeys: [["discussion_threads", roomId], ["discussion_chat", roomId]],
+  });
   return useQuery({
     queryKey: ["discussion_threads", roomId],
     enabled: !!roomId,
@@ -99,6 +107,13 @@ export function useDiscussionThreads(roomId: string) {
 // Single thread + replies
 // ─────────────────────────────────────────────────────────────────────────────
 export function useThread(threadId: string) {
+  // Live: replies appear as they're posted, like a chat
+  useLiveTable({
+    name: "discussion_thread",
+    table: "discussion_posts",
+    filter: threadId ? `parent_id=eq.${threadId}` : null,
+    queryKeys: [["discussion_thread", threadId]],
+  });
   return useQuery({
     queryKey: ["discussion_thread", threadId],
     enabled: !!threadId,
@@ -204,7 +219,54 @@ export function useReplyToThread() {
   });
 }
 
-// ─── Legacy alias kept so the live "Right now" chat room still works ─────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Live chat rooms (is_chat): the room's messages, oldest first, updated live
+// ─────────────────────────────────────────────────────────────────────────────
+export type ChatMessage = {
+  id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+  author: { id: string; alias: string | null; avatar_url: string | null } | null;
+};
+
+export function useRoomChat(roomId: string) {
+  useLiveTable({
+    name: "discussion_chat",
+    table: "discussion_posts",
+    filter: roomId ? `room_id=eq.${roomId}` : null,
+    queryKeys: [["discussion_chat", roomId]],
+  });
+  return useQuery({
+    queryKey: ["discussion_chat", roomId],
+    enabled: !!roomId,
+    queryFn: async (): Promise<ChatMessage[]> => {
+      const supa = getSupabaseBrowser();
+      if (!supa) return [];
+      // The latest 200 messages, shown oldest first
+      const { data, error } = await (supa as any)
+        .from("discussion_posts")
+        .select("id, author_id, body, created_at")
+        .eq("room_id", roomId)
+        .is("parent_id", null)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) {
+        console.error("useRoomChat error:", error.message);
+        return [];
+      }
+      const rows = (data ?? []).reverse();
+      const ids = Array.from(new Set(rows.map((r: any) => r.author_id)));
+      const { data: profs } = ids.length
+        ? await (supa as any).from("profiles").select("id, alias, avatar_url").in("id", ids)
+        : { data: [] };
+      const profMap = new Map<string, any>((profs ?? []).map((p: any) => [p.id, p]));
+      return rows.map((r: any) => ({ ...r, author: profMap.get(r.author_id) ?? null }));
+    },
+  });
+}
+
+// Kept for older imports
 export function useDiscussionPosts(roomId: string) {
   return useDiscussionThreads(roomId);
 }
@@ -231,6 +293,7 @@ export function usePostToDiscussion() {
     },
     onSuccess: (_, { roomId }) => {
       qc.invalidateQueries({ queryKey: ["discussion_threads", roomId] });
+      qc.invalidateQueries({ queryKey: ["discussion_chat", roomId] });
     },
   });
 }

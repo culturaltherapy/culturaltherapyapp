@@ -6,6 +6,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { useLiveTable } from "@/lib/realtime";
 import { tusUpload } from "@/lib/hooks/useProfileMedia";
 import type { NetworkKind } from "@/lib/networks";
 
@@ -333,26 +334,9 @@ export const useRemoveCoproMember = rpcMutation<{ spaceId: string; userId: strin
 
 // ── Discussions ────────────────────────────────────────────────────────────
 
-/** Re-fetch a query whenever rows change in a table (Supabase Realtime). */
+/** Re-fetch a query whenever rows change in a table (Supabase Realtime, see lib/realtime.ts). */
 function useLiveRefetch(channel: string, table: string, filter: string | null, queryKey: unknown[]) {
-  const qc = useQueryClient();
-  // Several parts of a page can watch the same table at once (e.g. the note
-  // editor and its Links panel). Supabase reuses a channel with the same name,
-  // and adding listeners to one that's already running throws, so give every
-  // watcher its own channel name.
-  const instance = React.useId().replace(/[^a-zA-Z0-9]/g, "");
-  React.useEffect(() => {
-    const supa = getSupabaseBrowser();
-    if (!supa || !filter) return;
-    const ch = (supa as any)
-      .channel(`${channel}_${instance}`)
-      .on("postgres_changes", { event: "*", schema: "public", table, filter }, () => {
-        qc.invalidateQueries({ queryKey });
-      })
-      .subscribe();
-    return () => { (supa as any).removeChannel(ch); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channel, table, filter, instance]);
+  useLiveTable({ name: channel, table, filter, queryKeys: [queryKey] });
 }
 
 export function useCoproThreads(spaceId: string | undefined) {

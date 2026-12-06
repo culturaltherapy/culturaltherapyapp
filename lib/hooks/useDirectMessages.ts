@@ -1,7 +1,7 @@
 "use client";
-import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { useLiveTable } from "@/lib/realtime";
 
 export type DmThread = {
   id: string;
@@ -27,6 +27,11 @@ export type DmMessage = {
 // Threads list (sidebar)
 // ─────────────────────────────────────────────────────────────────
 export function useMyDmThreads() {
+  // Live: any new message or conversation of mine updates the list (the
+  // database only sends me rows from my own conversations)
+  const keys = [["dm_threads", "mine"]];
+  useLiveTable({ name: "dm_inbox_msgs", table: "dm_messages", queryKeys: keys });
+  useLiveTable({ name: "dm_inbox_threads", table: "dm_threads", queryKeys: keys });
   return useQuery({
     queryKey: ["dm_threads", "mine"],
     queryFn: async (): Promise<DmThread[]> => {
@@ -117,33 +122,23 @@ export function useThreadMessages(threadId: string | null) {
     },
   });
 
-  // Subscribe to INSERTs on this thread
-  React.useEffect(() => {
-    if (!threadId) return;
-    const supa = getSupabaseBrowser();
-    if (!supa) return;
-
-    const channel = (supa as any)
-      .channel(`dm_thread_${threadId}`)
-      .on("postgres_changes",
-        { event: "INSERT", schema: "public", table: "dm_messages", filter: `thread_id=eq.${threadId}` },
-        (payload: any) => {
-          qc.setQueryData<DmMessage[]>(["dm_messages", threadId], (cur) => {
-            const next = cur ?? [];
-            // De-dupe in case we got the optimistic + realtime row
-            if (next.some((m) => m.id === payload.new.id)) return next;
-            return [...next, payload.new];
-          });
-          // Bump threads list so the sidebar updates last_message_at
-          qc.invalidateQueries({ queryKey: ["dm_threads", "mine"] });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      (supa as any).removeChannel(channel);
-    };
-  }, [threadId, qc]);
+  // Live: new messages appear straight away; read receipts update too.
+  // Reconnects and waking the phone catch up on anything missed.
+  useLiveTable({
+    name: "dm_thread",
+    table: "dm_messages",
+    filter: threadId ? `thread_id=eq.${threadId}` : null,
+    queryKeys: [["dm_messages", threadId], ["dm_threads", "mine"]],
+    onChange: (c) => {
+      if (c.eventType !== "INSERT" || !threadId) return;
+      qc.setQueryData<DmMessage[]>(["dm_messages", threadId], (cur) => {
+        const next = cur ?? [];
+        // De-dupe in case we got the optimistic + realtime row
+        if (next.some((m) => m.id === c.new.id)) return next;
+        return [...next, c.new as DmMessage];
+      });
+    },
+  });
 
   return query;
 }

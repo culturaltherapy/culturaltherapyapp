@@ -1,6 +1,7 @@
 "use client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { useLiveTable } from "@/lib/realtime";
 
 export type NotificationKind =
   | "tribe_request_received"
@@ -39,6 +40,9 @@ export type Notification = {
 };
 
 export function useNotifications(limit = 30) {
+  // Live: the bell updates as soon as something arrives (the database only
+  // sends me my own notifications)
+  useLiveTable({ name: "notifications", table: "notifications", queryKeys: [["notifications"]] });
   return useQuery({
     queryKey: ["notifications", "list", limit],
     queryFn: async (): Promise<Notification[]> => {

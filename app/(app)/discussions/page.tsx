@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useDiscussionRooms, useDiscussionThreads, usePostToDiscussion } from "@/lib/hooks/useDiscussions";
+import { useDiscussionRooms, useDiscussionThreads, usePostToDiscussion, useRoomChat } from "@/lib/hooks/useDiscussions";
+import { useSession } from "@/lib/hooks/useSession";
+import { ChatPanel } from "@/components/discussions/ChatPanel";
 import { Button } from "@/components/ui/Button";
 import { Funtunfunefu } from "@/components/motifs/Motifs";
 import { Avatar } from "@/components/ui/Avatar";
@@ -15,6 +17,7 @@ export default function DiscussionsPage() {
   const { data: rooms = [], isLoading: roomsLoading } = useDiscussionRooms(network);
   const [activeRoomId, setActiveRoomId] = React.useState<string | null>(null);
   const [showNewThread, setShowNewThread] = React.useState(false);
+  const roomRef = React.useRef<HTMLElement>(null);
 
   const roomId = activeRoomId ?? rooms[0]?.id ?? "";
   const room = rooms.find((r) => r.id === roomId) ?? rooms[0];
@@ -43,7 +46,13 @@ export default function DiscussionsPage() {
                 const active = r.id === roomId;
                 return (
                   <li key={r.id}>
-                    <button onClick={() => setActiveRoomId(r.id)}
+                    <button onClick={() => {
+                      setActiveRoomId(r.id);
+                      // On phones the room opens below the list: take them to it
+                      if (window.matchMedia("(max-width: 1023px)").matches) {
+                        requestAnimationFrame(() => roomRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                      }
+                    }}
                       className={`w-full text-left p-2.5 rounded-md flex items-start justify-between gap-2 ${active ? "bg-bone shadow-soft border border-line" : "hover:bg-ink/[.03]"}`}>
                       <div>
                         <div className="font-medium text-ink flex items-center gap-2">
@@ -60,7 +69,7 @@ export default function DiscussionsPage() {
           )}
         </aside>
 
-        <section>
+        <section ref={roomRef} className="scroll-mt-20">
           {room && (
             <>
               <div className="flex items-baseline justify-between gap-3">
@@ -136,54 +145,20 @@ export default function DiscussionsPage() {
   );
 }
 
+// A live chat room: real messages from members, updated as they're sent.
 function ChatRoom({ roomId }: { roomId: string }) {
-  const postMutation = usePostToDiscussion();
-  const [msgs, setMsgs] = React.useState([
-    { id: "seed1", who: "Adwoa K.", text: "Just finished therapy — it was a lot.", t: "2m" },
-    { id: "seed2", who: "Marcus O.", text: "Proud of you. What helped?", t: "1m" },
-    { id: "seed3", who: "Tendai R.", text: "Take a breath. We're here.", t: "30s" }
-  ]);
-  const [text, setText] = React.useState("");
-  const bottomRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [msgs]);
-
-  async function send() {
-    if (!text.trim()) return;
-    const optimistic = { id: String(Date.now()), who: "You", text, t: "now" };
-    setMsgs((m) => [...m, optimistic]);
-    setText("");
-    try {
-      await postMutation.mutateAsync({ roomId, body: text.trim() });
-    } catch (_) {
-      // optimistic update stays visible
-    }
-  }
-
+  const { userId } = useSession();
+  const { data: messages = [] } = useRoomChat(roomId);
+  const post = usePostToDiscussion();
   return (
-    <div className="mt-5 surface p-4 flex flex-col h-[60dvh] min-h-[400px]">
-      <ul className="flex-1 overflow-y-auto space-y-3 pr-1">
-        {msgs.map((m) => (
-          <li key={m.id} className="flex flex-col">
-            <div className="flex items-baseline gap-2">
-              <strong className="text-sm">{m.who}</strong>
-              <span className="text-xs text-ink3">{m.t}</span>
-            </div>
-            <p className="text-[15px] text-ink2">{m.text}</p>
-          </li>
-        ))}
-        <div ref={bottomRef} />
-      </ul>
-      <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
-        <input value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && send()}
-          placeholder="Say something kind."
-          className="flex-1 bg-transparent border-0 outline-none text-[15px]"
-          enterKeyHint="send" />
-        <Button size="sm" onClick={send} disabled={postMutation.isPending}>Send</Button>
-      </div>
-    </div>
+    <ChatPanel
+      className="mt-5"
+      messages={messages}
+      me={userId ?? null}
+      onSend={async (body) => { await post.mutateAsync({ roomId, body }); }}
+      sending={post.isPending}
+      placeholder="Say something kind."
+      emptyText="It's quiet in here. Say hello."
+    />
   );
 }

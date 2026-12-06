@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useThread, useReplyToThread } from "@/lib/hooks/useDiscussions";
 import { useSession } from "@/lib/hooks/useSession";
-import { Button } from "@/components/ui/Button";
+import { ChatPanel } from "@/components/discussions/ChatPanel";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { timeAgo } from "@/lib/utils";
@@ -16,9 +16,6 @@ export default function ThreadDetailPage() {
   const { userId } = useSession();
   const { data, isLoading } = useThread(params.threadId);
   const reply = useReplyToThread();
-
-  const [draft, setDraft] = React.useState("");
-  const [err, setErr] = React.useState<string | null>(null);
 
   if (isLoading) {
     return (
@@ -42,19 +39,8 @@ export default function ThreadDetailPage() {
   const { thread, replies, room } = data;
   const heading = thread.title || (thread.body ?? "").slice(0, 80);
 
-  async function submitReply() {
-    setErr(null);
-    if (!draft.trim()) return;
-    try {
-      await reply.mutateAsync({
-        threadId: thread.id,
-        roomId: thread.room_id,
-        body: draft.trim(),
-      });
-      setDraft("");
-    } catch (e: any) {
-      setErr(e?.message ?? "Couldn't post reply.");
-    }
+  async function sendReply(body: string) {
+    await reply.mutateAsync({ threadId: thread.id, roomId: thread.room_id, body });
   }
 
   return (
@@ -100,74 +86,20 @@ export default function ThreadDetailPage() {
         </div>
       </article>
 
-      {/* Replies */}
-      <section className="mt-6">
-        <h2 className="font-display text-xl mb-3">
-          {replies.length} {replies.length === 1 ? "reply" : "replies"}
-        </h2>
-
-        {replies.length === 0 ? (
-          <p className="surface p-5 text-center text-ink3 text-sm">
-            No replies yet. Be the first to respond.
-          </p>
-        ) : (
-          <ul className="space-y-3">
-            {replies.map((r: any) => (
-              <li key={r.id} className="surface p-4">
-                <div className="flex items-center gap-2 text-sm text-ink3">
-                  <Avatar
-                    name={r.author?.alias ?? "Member"}
-                    src={r.author?.avatar_url}
-                    size={24}
-                  />
-                  <span className="text-ink">
-                    {r.author?.id ? (
-                      <Link href={`/profile/${r.author.id}`} className="hover:underline">
-                        {r.author.alias ?? "Member"}
-                      </Link>
-                    ) : (r.author?.alias ?? "Member")}
-                  </span>
-                  <span>·</span>
-                  <span>{timeAgo(r.created_at)}</span>
-                  {r.author?.id && r.author.id !== userId && (
-                    <span className="ml-auto">
-                      <ReportButton
-                        targetKind="comment"
-                        targetTable="discussion_posts"
-                        targetId={r.id}
-                        targetLabel="this reply"
-                        variant="link"
-                      />
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 text-[15px] leading-relaxed whitespace-pre-wrap">{r.body}</p>
-              </li>
-            ))}
-          </ul>
-        )}
+      {/* Replies, chat style and live */}
+      <section className="mt-5">
+        <p className="eyebrow mb-2">
+          {replies.length} {replies.length === 1 ? "reply" : "replies"} · updates live
+        </p>
+        <ChatPanel
+          messages={replies}
+          me={userId ?? null}
+          onSend={sendReply}
+          sending={reply.isPending}
+          placeholder="Reply to the thread…"
+          emptyText="No replies yet. Be the first to respond."
+        />
       </section>
-
-      {/* Reply composer */}
-      {userId && (
-        <div className="mt-6 surface p-4">
-          <p className="eyebrow mb-2">Your reply</p>
-          <textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Add to the thread…"
-            rows={4}
-            maxLength={5000}
-            className="w-full bg-transparent border-0 outline-none resize-none text-[15px] placeholder:text-ink3"
-          />
-          {err && <p className="mt-2 text-sm text-crisis">{err}</p>}
-          <div className="mt-2 pt-3 border-t border-line flex justify-end">
-            <Button size="sm" onClick={submitReply} disabled={reply.isPending || !draft.trim()}>
-              {reply.isPending ? "Posting…" : "Post reply"}
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

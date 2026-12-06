@@ -171,6 +171,14 @@ flexible, more to operate.
 ### 3.3 Realtime
 - **Text chat / Discussions / Village threads** — Supabase Realtime *or*
   Pusher.
+  - As built (Dec 2026): Supabase Realtime `postgres_changes` through one
+    hook, `useLiveTable` (`lib/realtime.ts`). It signs the connection in
+    before subscribing, gives every watcher its own channel, refetches after
+    a reconnect or when the app wakes, and polls every 20s while offline.
+    Used by direct messages (open chat + inbox), notifications, Discussions
+    (thread list, replies and the live chat rooms) and co-production.
+  - Discussions replies and chat rooms use one chat-style view,
+    `components/discussions/ChatPanel.tsx` (newest at the bottom, Enter sends).
 - **Audio rooms (Village)** — **LiveKit** (open source, self-host or cloud).
   Recommended over 100ms / Daily for cost + control.
 - **Co-production video meetings** — **Zoom Video SDK** at launch, behind
