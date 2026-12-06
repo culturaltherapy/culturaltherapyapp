@@ -53,6 +53,8 @@ const icons = {
   arrow: <path d="M5 12h14M13 5l7 7-7 7" />,
   arrowLeft: <path d="M19 12H5M11 19l-7-7 7-7" />,
   check: <path d="M5 12l5 5L20 7" />,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  more: (<><circle cx="5" cy="12" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="19" cy="12" r="1.2" fill="currentColor" /></>),
   x: <path d="M6 6l12 12M6 18 18 6" />,
   filter: <path d="M4 5h16M7 12h10M10 19h4" />,
   mic: (
