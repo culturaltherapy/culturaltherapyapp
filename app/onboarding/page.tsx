@@ -709,6 +709,12 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const [msg, setMsg] = React.useState<string | null>(null);
+  // Came from the welcome email: the account already exists, so ask them to
+  // sign in (likely on another device) rather than to create one again
+  const [fromEmail, setFromEmail] = React.useState(false);
+  React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("from") === "email") setFromEmail(true);
+  }, []);
 
   // Already signed in — show a confirmation rather than a sign-up form
   if (existingEmail) {
@@ -794,6 +800,28 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
     }
   }
 
+  if (fromEmail) {
+    return (
+      <div>
+        <div className="text-terracotta mb-4"><Sankofa size={48} /></div>
+        <p className="eyebrow">Welcome back</p>
+        <h1 className="font-display text-3xl sm:text-4xl mt-2 leading-tight">
+          Sign in to finish your profile.
+        </h1>
+        <p className="text-ink2 mt-2">
+          Your account is already set up. Sign in the way you joined, with your email and password or with Google, and we'll take you to the next step.
+        </p>
+        <Link href="/signin?next=/onboarding" className="mt-7 block">
+          <Button size="lg" full>Sign in and continue →</Button>
+        </Link>
+        <p className="mt-4 text-xs text-ink3 text-center">
+          Not you?{" "}
+          <button onClick={() => setFromEmail(false)} className="text-terracotta hover:underline">Create a new account</button>
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="text-terracotta mb-4"><Sankofa size={48} /></div>
@@ -850,7 +878,7 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
 
       <p className="mt-4 text-xs text-ink3 text-center">
         Already have an account?{" "}
-        <Link href="/signin" className="text-terracotta hover:underline">Sign in</Link>
+        <Link href="/signin?next=/onboarding" className="text-terracotta hover:underline">Sign in</Link>
       </p>
     </div>
   );

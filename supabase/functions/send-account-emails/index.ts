@@ -125,7 +125,7 @@ const TEMPLATES: Record<string, Tpl> = {
         "You're in.",
         `<p>Your Cultural Therapy account has been created. This is a lived-experience community for the African/Caribbean/diaspora community — Tribes to find your people, a Village inside each one for threads and conversation.</p>
          <p>Next up: a short onboarding so we can set up your profile properly.</p>`,
-        { label: "Finish setting up your profile", href: `${APP_URL}/onboarding` }
+        { label: "Finish setting up your profile", href: `${APP_URL}/onboarding?from=email` }
       ),
   },
   welcome_onboarding: {
