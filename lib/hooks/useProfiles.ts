@@ -4,6 +4,7 @@ import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { profiles as mockProfiles } from "@/lib/mock-data";
 import { CARER_TAGS, labelFor } from "@/lib/carers/content";
 import type { NetworkKind } from "@/lib/networks";
+import { matchProfiles, type MatchInput } from "@/lib/matching";
 
 function one<T>(v: T | T[] | null | undefined): T | null {
   return Array.isArray(v) ? v[0] ?? null : v ?? null;
@@ -49,6 +50,24 @@ export function useProfiles(q?: string, network: NetworkKind = "lived_experience
         query = query.or(`alias.ilike.%${q}%,city.ilike.%${q}%,country.ilike.%${q}%`);
       }
 
+      // My own profile, to work out match % (lived experience only)
+      let me: MatchInput | null = null;
+      if (currentUserId && network !== "carers") {
+        const { data: mine } = await (supa as any)
+          .from("profiles")
+          .select("city, country, descent, presence_lived_experience(experience_tags)")
+          .eq("id", currentUserId)
+          .maybeSingle();
+        if (mine) {
+          me = {
+            city: mine.city ?? "",
+            country: mine.country ?? "",
+            descent: mine.descent ?? [],
+            experienceTags: (one(mine.presence_lived_experience) as any)?.experience_tags ?? [],
+          };
+        }
+      }
+
       const { data, error } = await query;
       if (error) {
         console.error("useProfiles error:", error.message);
@@ -57,24 +76,31 @@ export function useProfiles(q?: string, network: NetworkKind = "lived_experience
       if (!data) return [];
 
       // Shape to match MockProfile for the UI
-      return (data as any[]).map((p) => ({
-        id: p.id,
-        alias: p.alias ?? "Member",
-        avatarColor: "var(--ct-rust)",
-        city: p.city ?? "",
-        country: p.country ?? "",
-        distanceKm: 0,
-        // No real matching yet. Carers never see a made-up figure; lived experience keeps the old placeholder for now.
-        matchPct: network === "carers" ? null : Math.floor(60 + Math.random() * 40), // TODO: real matching algorithm
-        descent: p.descent ?? [],
-        experienceTags: network === "carers"
+      return (data as any[]).map((p) => {
+        const experienceTags: string[] = network === "carers"
           ? ((one(p.presence_carers) as any)?.carer_tags ?? []).map((id: string) => labelFor(CARER_TAGS, id)).filter(Boolean)
-          : (one(p.presence_lived_experience) as any)?.experience_tags ?? [],
-        prompt: { question: "What anchors you?", answer: "" },
-        idVerified: p.id_verified ?? false,
-        src: p.avatar_url,
-        lastSeenAt: p.last_seen_at ?? null,
-      }));
+          : (one(p.presence_lived_experience) as any)?.experience_tags ?? [];
+        // Carers never see a match figure. Lived experience: lib/matching.ts
+        const match = me
+          ? matchProfiles(me, { experienceTags, descent: p.descent ?? [], city: p.city ?? "", country: p.country ?? "" })
+          : null;
+        return {
+          id: p.id,
+          alias: p.alias ?? "Member",
+          avatarColor: "var(--ct-rust)",
+          city: p.city ?? "",
+          country: p.country ?? "",
+          distanceKm: 0,
+          matchPct: match ? match.pct : null,
+          match,
+          descent: p.descent ?? [],
+          experienceTags,
+          prompt: { question: "What anchors you?", answer: "" },
+          idVerified: p.id_verified ?? false,
+          src: p.avatar_url,
+          lastSeenAt: p.last_seen_at ?? null,
+        };
+      });
     },
     staleTime: 30_000
   });

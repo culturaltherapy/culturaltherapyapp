@@ -96,7 +96,7 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="mt-4 grid sm:grid-cols-2 gap-3">
-              {networkProfiles.slice(0, 4).map((p: any) => (
+              {[...networkProfiles].sort((a: any, b: any) => (b.matchPct ?? -1) - (a.matchPct ?? -1)).slice(0, 4).map((p: any) => (
                 <Link
                   key={p.id}
                   href={`/profile/${p.id}`}

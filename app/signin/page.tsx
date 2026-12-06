@@ -310,7 +310,7 @@ export default function SignInPage() {
               By continuing you agree to our{" "}
               <a href="#" className="underline">Code of Conduct</a>,{" "}
               <a href="#" className="underline">Terms</a> and{" "}
-              <a href="#" className="underline">Privacy Policy</a>. ID
+              <Link href="/privacy" className="underline">Privacy Policy</Link>. ID
               verification is required before posting publicly — we'll set
               that up during onboarding.
             </p>

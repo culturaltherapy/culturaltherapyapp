@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useProfiles } from "@/lib/hooks/useProfiles";
+import { matchReasons } from "@/lib/matching";
 import { useActiveNetwork } from "@/lib/networks";
 import { Avatar } from "@/components/ui/Avatar";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
@@ -205,6 +206,7 @@ function NetworkCard({ p }: { p: any }) {
               )}
             </div>
             {place(p) && <p className="text-xs text-ink3">{place(p)}</p>}
+            {matchReasons(p.match) && <p className="text-xs text-terracotta mt-0.5">{matchReasons(p.match)}</p>}
           </div>
         </header>
         {p.prompt?.answer && (
