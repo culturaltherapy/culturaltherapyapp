@@ -27,19 +27,32 @@ export function PrivacyShield({
   const [obscure, setObscure] = React.useState(false);
 
   // Blur the content when the window loses focus / visibility changes.
+  // Any click, tap or key press back in the page shows it again straight
+  // away, so people with two windows side by side aren't left wondering
+  // where their messages went.
   React.useEffect(() => {
     function onVisibility() {
       setObscure(document.visibilityState !== "visible");
     }
-    function onBlur() { setObscure(true); }
-    function onFocus() { setObscure(false); }
+    function onBlur() {
+      // Not while they're typing a message in this page (e.g. an IME or
+      // emoji picker briefly taking focus)
+      const el = document.activeElement;
+      if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT") && document.hasFocus()) return;
+      setObscure(true);
+    }
+    function onBack() { setObscure(false); }
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
-    window.addEventListener("focus", onFocus);
+    window.addEventListener("focus", onBack);
+    window.addEventListener("pointerdown", onBack);
+    window.addEventListener("keydown", onBack);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
-      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("focus", onBack);
+      window.removeEventListener("pointerdown", onBack);
+      window.removeEventListener("keydown", onBack);
     };
   }, []);
 
@@ -91,12 +104,16 @@ export function PrivacyShield({
 
       {/* Focus-loss overlay */}
       {obscure && (
-        <div className="absolute inset-0 flex items-center justify-center bg-bone/90 backdrop-blur-sm pointer-events-none">
-          <p className="text-sm text-ink2 text-center max-w-xs px-6">
-            Content hidden because this window is not focused.
-            Return to this tab to read.
-          </p>
-        </div>
+        <button
+          type="button"
+          onClick={() => setObscure(false)}
+          className="absolute inset-0 flex items-center justify-center bg-bone/90 backdrop-blur-sm"
+        >
+          <span className="text-sm text-ink2 text-center max-w-xs px-6">
+            Messages are hidden while you're in another window, for privacy.
+            <span className="block mt-2 text-terracotta font-medium">Click or tap to show them</span>
+          </span>
+        </button>
       )}
     </div>
   );

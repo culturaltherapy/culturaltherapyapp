@@ -36,6 +36,7 @@ export default function ThreadView() {
   const [meta, setMeta] = React.useState<ThreadMeta | null>(null);
   const [draft, setDraft] = React.useState("");
   const bottomRef = React.useRef<HTMLDivElement>(null);
+  const listRef = React.useRef<HTMLUListElement>(null);
   const otherOnline = useOnlineStatus(meta?.other?.last_seen_at);
 
   // Fetch thread + other user's profile once
@@ -78,9 +79,11 @@ export default function ThreadView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.threadId, messages.length]);
 
-  // Scroll to bottom when messages change
+  // Keep the newest message in view by scrolling the message box itself
+  // (scrolling the whole page pushed the conversation off screen)
   React.useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const list = listRef.current;
+    if (list) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
   }, [messages.length]);
 
   async function send() {
@@ -135,7 +138,7 @@ export default function ThreadView() {
       {/* Messages — wrapped with PrivacyShield for screenshot deterrence */}
       <PrivacyShield watermark={`@${myAlias}`} className="rounded-md mt-4">
         <div className="surface p-4 flex flex-col h-[60dvh] min-h-[400px]">
-          <ul className="flex-1 overflow-y-auto space-y-3 pr-1">
+          <ul ref={listRef} className="flex-1 min-h-[120px] overflow-y-auto space-y-3 pr-1">
             {messages.length === 0 ? (
               <li className="text-center text-ink3 text-sm py-10">
                 No messages yet. Say something kind.
