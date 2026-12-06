@@ -45,9 +45,10 @@ export default function CoproSpacePage() {
     if (t && TABS.includes(t)) setTab(t);
   }, [search]);
 
-  function choose(t: Tab) {
+  // An item id opens that discussion, note or document straight away
+  function choose(t: Tab, item?: string) {
     setTab(t);
-    router.replace(`/coproduce/${id}?tab=${t}`, { scroll: false });
+    router.replace(`/coproduce/${id}?tab=${t}${item ? `&item=${item}` : ""}`, { scroll: false });
   }
 
   if (isLoading || loading) {
@@ -151,7 +152,7 @@ function NotAMember({ space }: { space: CoproSpace }) {
   );
 }
 
-function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }) {
+function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab, item?: string) => void }) {
   const { data: members = [] } = useCoproMembers(space.id);
   const { data: threads = [] } = useCoproThreads(space.id);
   const { data: docs = [] } = useCoproDocuments(space.id);
@@ -201,7 +202,7 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
           {threads.length === 0 ? <p className="mt-2 text-sm text-ink3">None yet.</p> : (
             <ul className="mt-2 surface divide-y divide-line">
               {threads.slice(0, 4).map((t) => (
-                <li key={t.id} className="px-4 py-2.5 text-sm"><strong>{t.title}</strong> <span className="text-ink3">· {t.alias} · {timeAgo(t.last_activity_at)}</span></li>
+                <li key={t.id}><button onClick={() => onGo("discussions", t.id)} className="w-full text-left px-4 py-2.5 text-sm hover:bg-ink/5"><strong>{t.title}</strong> <span className="text-ink3">· {t.alias} · {timeAgo(t.last_activity_at)}</span></button></li>
               ))}
             </ul>
           )}
@@ -215,7 +216,7 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
           {notes.length === 0 ? <p className="mt-2 text-sm text-ink3">None yet.</p> : (
             <ul className="mt-2 surface divide-y divide-line">
               {notes.slice(0, 4).map((n) => (
-                <li key={n.id} className="px-4 py-2.5 text-sm"><strong>{n.title}</strong> <span className="text-ink3">· edited {timeAgo(n.updated_at)}</span></li>
+                <li key={n.id}><button onClick={() => onGo("notes", n.id)} className="w-full text-left px-4 py-2.5 text-sm hover:bg-ink/5"><strong>{n.title}</strong> <span className="text-ink3">· edited {timeAgo(n.updated_at)}</span></button></li>
               ))}
             </ul>
           )}
@@ -229,7 +230,7 @@ function Overview({ space, onGo }: { space: CoproSpace; onGo: (t: Tab) => void }
           {docs.length === 0 ? <p className="mt-2 text-sm text-ink3">None yet.</p> : (
             <ul className="mt-2 surface divide-y divide-line">
               {docs.slice(0, 4).map((d) => (
-                <li key={d.id} className="px-4 py-2.5 text-sm"><strong>{d.title}</strong> <span className="text-ink3">· v{d.current_version} · {timeAgo(d.updated_at)}</span></li>
+                <li key={d.id}><button onClick={() => onGo("documents", d.id)} className="w-full text-left px-4 py-2.5 text-sm hover:bg-ink/5"><strong>{d.title}</strong> <span className="text-ink3">· v{d.current_version} · {timeAgo(d.updated_at)}</span></button></li>
               ))}
             </ul>
           )}

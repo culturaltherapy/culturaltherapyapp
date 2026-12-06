@@ -447,6 +447,20 @@ export function useDeleteCoproThread() {
   });
 }
 
+/** The author, or a facilitator of the space, can delete a reply (RLS: copro_replies_delete). */
+export function useDeleteCoproReply() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; threadId: string }) => {
+      const { supa } = await session();
+      if (!supa) return;
+      const { error } = await supa.from("copro_replies").delete().eq("id", v.id);
+      if (error) throw error;
+    },
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["copro_replies", v.threadId] }),
+  });
+}
+
 // ── Documents ──────────────────────────────────────────────────────────────
 
 export function useCoproDocuments(spaceId: string | undefined) {

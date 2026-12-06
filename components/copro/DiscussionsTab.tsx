@@ -10,7 +10,7 @@ import { timeAgo } from "@/lib/utils";
 import { KnowledgePanel } from "@/components/copro/KnowledgePanel";
 import { useSession } from "@/lib/hooks/useSession";
 import {
-  useCoproThreads, useCoproReplies, usePostCoproThread, usePostCoproReply, useDeleteCoproThread,
+  useCoproThreads, useCoproReplies, usePostCoproThread, usePostCoproReply, useDeleteCoproThread, useDeleteCoproReply,
   type CoproSpace, type CoproThread,
 } from "@/lib/hooks/useCopro";
 
@@ -87,6 +87,7 @@ function ThreadView({ space, thread, canWrite, onBack }: { space: CoproSpace; th
   const { data: replies = [] } = useCoproReplies(thread.id);
   const reply = usePostCoproReply();
   const del = useDeleteCoproThread();
+  const delReply = useDeleteCoproReply();
   const [body, setBody] = React.useState("");
   const [err, setErr] = React.useState<string | null>(null);
   const canDelete = thread.author_id === userId || space.myRole === "facilitator";
@@ -142,6 +143,15 @@ function ThreadView({ space, thread, canWrite, onBack }: { space: CoproSpace; th
               )}
             </div>
             <p className="mt-2 text-[15px] leading-relaxed whitespace-pre-wrap">{r.body}</p>
+            {(r.author_id === userId || space.myRole === "facilitator") && (
+              <button
+                onClick={() => { if (confirm("Delete this reply?")) delReply.mutate({ id: r.id, threadId: thread.id }); }}
+                disabled={delReply.isPending}
+                className="mt-2 text-xs text-ink3 hover:text-crisis"
+              >
+                Delete reply
+              </button>
+            )}
           </li>
         ))}
       </ul>
