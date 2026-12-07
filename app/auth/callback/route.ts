@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/safeNext";
 
@@ -55,7 +55,22 @@ export async function GET(request: Request) {
           // Fresh (or still-onboarding) account — drain the queue in case
           // the auth.users trigger just queued a welcome_signup email for
           // this OAuth sign-up, so it doesn't wait on some other action.
-          await supabase.functions.invoke("send-account-emails", { body: {} }).catch(() => undefined);
+          // This runs AFTER the member is sent on: it sends queued emails one
+          // by one and used to keep new members on a blank page long enough
+          // that they went back and signed in again.
+          const fnUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/send-account-emails`;
+          const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+          const token = data?.session?.access_token ?? anon;
+          after(async () => {
+            try {
+              await fetch(fnUrl, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, apikey: anon, "Content-Type": "application/json" },
+                body: "{}",
+                signal: AbortSignal.timeout(20_000),
+              });
+            } catch { /* the nightly/other triggers still send it */ }
+          });
         }
         const destination = onboardingDone ? next : "/onboarding";
         return NextResponse.redirect(`${origin}${destination}`);
