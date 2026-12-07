@@ -8,41 +8,59 @@ export type PostInteractions = {
   iLiked: boolean;
 };
 
-/** Fetches like + comment counts for a post and whether the viewer has liked it. */
+/**
+ * Like/comment counts for many posts at once. Each post card asks for its
+ * own counts; requests made at the same moment are gathered and answered
+ * with two database queries in total, instead of three per card.
+ */
+let pending: { ids: Set<string>; promise: Promise<Map<string, PostInteractions>> } | null = null;
+
+function loadInteractions(postId: string): Promise<PostInteractions> {
+  if (!pending) {
+    const ids = new Set<string>();
+    const promise = new Promise<Map<string, PostInteractions>>((resolve, reject) => {
+      // Wait a moment so every card on screen joins the same batch
+      setTimeout(async () => {
+        pending = null;
+        try {
+          const supa = getSupabaseBrowser() as any;
+          const list = Array.from(ids);
+          const out = new Map<string, PostInteractions>();
+          list.forEach((id) => out.set(id, { likeCount: 0, commentCount: 0, iLiked: false }));
+          if (!supa || !list.length) return resolve(out);
+          const { data: { session } } = await supa.auth.getSession();
+          const me = session?.user?.id ?? null;
+          const [likes, comments] = await Promise.all([
+            supa.from("post_likes").select("post_id, user_id").in("post_id", list),
+            supa.from("post_comments").select("post_id").in("post_id", list),
+          ]);
+          if (likes.error) throw likes.error;
+          if (comments.error) throw comments.error;
+          (likes.data ?? []).forEach((r: any) => {
+            const x = out.get(r.post_id); if (!x) return;
+            x.likeCount++; if (me && r.user_id === me) x.iLiked = true;
+          });
+          (comments.data ?? []).forEach((r: any) => {
+            const x = out.get(r.post_id); if (x) x.commentCount++;
+          });
+          resolve(out);
+        } catch (e) { reject(e); }
+      }, 10);
+    });
+    pending = { ids, promise };
+  }
+  pending.ids.add(postId);
+  return pending.promise.then((m) => m.get(postId) ?? { likeCount: 0, commentCount: 0, iLiked: false });
+}
+
+/** Like + comment counts for a post and whether the viewer has liked it. */
 export function usePostInteractions(postId: string | null | undefined) {
   return useQuery({
     queryKey: ["post_interactions", postId],
     enabled: !!postId,
     queryFn: async (): Promise<PostInteractions> => {
-      const supa = getSupabaseBrowser();
-      if (!supa || !postId) return { likeCount: 0, commentCount: 0, iLiked: false };
-
-      const { data: { session } } = await supa.auth.getSession();
-      const me = session?.user?.id ?? null;
-
-      const [likes, comments, myLike] = await Promise.all([
-        (supa as any)
-          .from("post_likes")
-          .select("*", { count: "exact", head: true })
-          .eq("post_id", postId),
-        (supa as any)
-          .from("post_comments")
-          .select("*", { count: "exact", head: true })
-          .eq("post_id", postId),
-        me
-          ? (supa as any)
-              .from("post_likes")
-              .select("post_id", { head: true, count: "exact" })
-              .eq("post_id", postId)
-              .eq("user_id", me)
-          : Promise.resolve({ count: 0 }),
-      ]);
-
-      return {
-        likeCount: likes.count ?? 0,
-        commentCount: comments.count ?? 0,
-        iLiked: (myLike.count ?? 0) > 0,
-      };
+      if (!postId) return { likeCount: 0, commentCount: 0, iLiked: false };
+      return loadInteractions(postId);
     },
   });
 }
