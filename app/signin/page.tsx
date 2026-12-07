@@ -141,6 +141,8 @@ export default function SignInPage() {
         // Without this, Google silently reuses whatever account is already
         // signed into the browser instead of showing the account picker.
         queryParams: { prompt: "select_account" },
+        // We navigate ourselves, once (below), rather than the SDK and us both
+        skipBrowserRedirect: true,
       },
     });
     if (error) {

@@ -202,6 +202,10 @@ export default function Onboarding() {
     if (!supa) return;
     const { data } = supa.auth.onAuthStateChange((_event, session) => {
       setOwnerId(session?.user?.id ?? null);
+      setSessionEmail(session?.user?.email ?? null);
+      // Signed in (e.g. just back from Google): go straight on to the profile
+      // steps rather than asking them to confirm their account again
+      if (session) setStepId((cur) => (cur === "account" ? "welcome" : cur));
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -223,12 +227,15 @@ export default function Onboarding() {
     try { localStorage.setItem(STEP_KEY, stepId); } catch {}
   }, [stepId]);
 
-  // Check auth state — always show step 0, but adapt its content
+  // Check auth state. Someone already signed in (new members arrive here
+  // straight from Google or the confirmation email) skips the account step:
+  // showing it again looked like being asked to sign in twice.
   React.useEffect(() => {
     const supa = getSupabaseBrowser();
     if (!supa) { setAuthChecked(true); return; }
     supa.auth.getSession().then(({ data: { session } }) => {
       if (session?.user?.email) setSessionEmail(session.user.email);
+      if (session) setStepId((cur) => (cur === "account" ? "welcome" : cur));
       setAuthChecked(true);
     });
   }, []);
@@ -638,6 +645,22 @@ export default function Onboarding() {
               ? <StepCreateAccount onSuccess={() => setStepId("welcome")} existingEmail={sessionEmail} />
               : <div className="flex justify-center py-20"><div className="h-6 w-6 rounded-full border-2 border-terracotta border-t-transparent animate-spin" /></div>
           )}
+          {current === "welcome" && sessionEmail && (
+            <p className="mb-6 text-xs text-ink3">
+              Signed in as <strong className="text-ink2">{sessionEmail}</strong>.{" "}
+              <button
+                onClick={async () => {
+                  const supa = getSupabaseBrowser();
+                  clearLocalDrafts();
+                  if (supa) await supa.auth.signOut({ scope: "local" });
+                  window.location.assign("/onboarding");
+                }}
+                className="underline hover:text-ink"
+              >
+                Not you? Use a different account
+              </button>
+            </p>
+          )}
           {current === "welcome"      && <StepWelcome />}
           {current === "joiningAs"    && <StepJoiningAs value={s.joiningAs} onChange={(v) => patch({ joiningAs: v })} />}
           {current === "identity"     && <StepIdentity s={s} patch={patch} />}
@@ -780,6 +803,10 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+        queryParams: { prompt: "select_account" },
+        // We navigate ourselves, once (see below). Letting the SDK redirect
+        // too meant two navigations to Google, which some phones handled badly.
+        skipBrowserRedirect: true,
       },
     });
     if (error) {

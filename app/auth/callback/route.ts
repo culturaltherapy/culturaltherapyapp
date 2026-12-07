@@ -15,13 +15,23 @@ export async function GET(request: Request) {
     if (supabase) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
-      if (!error && data?.session) {
+      // A sign-in code works once. Phones sometimes open this link twice
+      // (back button, tab restore, link preview); the second try fails even
+      // though the first one signed them in. If they're signed in, carry on
+      // rather than sending them back to sign in again.
+      let userId = data?.session?.user?.id ?? null;
+      if (error || !userId) {
+        const { data: u } = await supabase.auth.getUser();
+        userId = u?.user?.id ?? null;
+      }
+
+      if (userId) {
         // Check if user has completed onboarding (explicit timestamp).
         // If not, send them to /onboarding regardless of what `next` says.
         const { data: profile } = await (supabase as any)
           .from("profiles")
           .select("onboarding_completed_at")
-          .eq("id", data.session.user.id)
+          .eq("id", userId)
           .maybeSingle();
 
         const onboardingDone = profile?.onboarding_completed_at != null;
