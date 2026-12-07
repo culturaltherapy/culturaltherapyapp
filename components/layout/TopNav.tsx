@@ -6,7 +6,6 @@ import { Logo } from "./Logo";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
-import { me } from "@/lib/mock-data";
 import { useSession } from "@/lib/hooks/useSession";
 import { useUnreadCount } from "@/lib/hooks/useNotifications";
 import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
@@ -20,8 +19,9 @@ import { MoreDropdown } from "./MoreMenu";
 export function TopNav() {
   const pathname = usePathname();
   const { profile } = useSession();
-  const alias = profile?.alias ?? me.alias;
-  const avatarColor = (profile as any)?.avatar_color ?? me.avatarColor;
+  // Never fall back to the example data's name: show nothing until the real username loads
+  const alias = profile?.alias ?? "";
+  const avatarColor = (profile as any)?.avatar_color ?? "var(--ct-rust)";
   const avatarUrl = (profile as any)?.avatar_url ?? null;
   const unread = useUnreadCount();
   const [notifOpen, setNotifOpen] = React.useState(false);
