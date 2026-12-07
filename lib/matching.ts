@@ -6,13 +6,13 @@
 //   - where they live (same city, or same country)
 // Diagnosis is never used: it is opt-in and kept separate (HANDOFF §13).
 //
-// The weights below are a starting point for the team to agree. Change them
-// here only; everything else follows. Carers never get a match figure.
+// Weights agreed by the team on 2026-12-07 (45 / 30 / 25). Change them here
+// only; everything else follows. Carers never get a match figure.
 
 export const MATCH_WEIGHTS = {
-  experiences: 60,
-  roots: 25,
-  place: 15,
+  experiences: 45,
+  roots: 30,
+  place: 25,
 } as const;
 
 export type MatchInput = {
