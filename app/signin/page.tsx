@@ -38,7 +38,16 @@ export default function SignInPage() {
 
   // Back from /auth/callback with a link that didn't work
   React.useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("error") === "auth_failed") {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("error") !== "auth_failed") return;
+    const reason = q.get("reason");
+    if (reason === "other_browser") {
+      setErr("Google sign-in didn't finish. This happens when it starts in one app or browser and comes back in another (for example the home-screen app and Chrome). Tap Continue with Google again here and it will work.");
+    } else if (reason === "cancelled") {
+      setErr("Google sign-in was cancelled. You can try again whenever you're ready.");
+    } else if (reason === "provider") {
+      setErr("Google sign-in didn't work this time. Please try again, or use your email instead.");
+    } else {
       setErr("That link didn't work. It may have expired or already been used. Please ask for a new one.");
     }
   }, []);

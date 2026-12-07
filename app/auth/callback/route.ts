@@ -9,6 +9,16 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   // Only ever a page on this site (otherwise "?next=@evil.com" would redirect away)
   const next = safeNext(searchParams.get("next"));
+  // Why it didn't work, so the sign-in page can say something useful and the
+  // reason shows in the Vercel logs (no personal details are logged)
+  let reason = "link";
+
+  // Google or Supabase sent back an error instead of a code (e.g. cancelled)
+  const providerError = searchParams.get("error");
+  if (!code && providerError) {
+    console.error("[auth/callback] provider error:", providerError, searchParams.get("error_code") ?? "", searchParams.get("error_description") ?? "");
+    reason = providerError === "access_denied" ? "cancelled" : "provider";
+  }
 
   if (code) {
     const supabase = await getSupabaseServer();
@@ -20,6 +30,12 @@ export async function GET(request: Request) {
       // though the first one signed them in. If they're signed in, carry on
       // rather than sending them back to sign in again.
       let userId = data?.session?.user?.id ?? null;
+      if (error) {
+        console.error("[auth/callback] code exchange failed:", (error as any).name ?? "", (error as any).code ?? "", error.message);
+        // The sign-in started in a different browser or app from the one
+        // Google came back to, so this browser doesn't hold its secret half
+        if ((error as any).name === "AuthPKCECodeVerifierMissingError" || /code verifier/i.test(error.message)) reason = "other_browser";
+      }
       if (error || !userId) {
         const { data: u } = await supabase.auth.getUser();
         userId = u?.user?.id ?? null;
@@ -47,5 +63,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/signin?error=auth_failed`);
+  return NextResponse.redirect(`${origin}/signin?error=auth_failed&reason=${reason}`);
 }
