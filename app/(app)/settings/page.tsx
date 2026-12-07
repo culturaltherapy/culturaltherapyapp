@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/hooks/useSession";
@@ -243,6 +244,7 @@ function DeactivateAccount({ userId, email, deactivatedAt }: {
   deactivatedAt: string | null;
 }) {
   const router = useRouter();
+  const qc = useQueryClient();
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
@@ -272,6 +274,7 @@ function DeactivateAccount({ userId, email, deactivatedAt }: {
         await supa.auth.signOut();
         router.push("/");
       } else {
+        await qc.invalidateQueries({ queryKey: ["session"] });
         router.refresh();
       }
     } catch (e: any) {

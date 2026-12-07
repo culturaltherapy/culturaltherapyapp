@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSession } from "@/lib/hooks/useSession";
+import { useSession, useRefreshSession } from "@/lib/hooks/useSession";
 import { useUserPrompts } from "@/lib/hooks/useMyPrompts";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { saveLivedExperiencePresence } from "@/lib/presence";
@@ -60,6 +60,7 @@ type SectionKey =
 
 export default function EditProfile() {
   const router = useRouter();
+  const refreshSession = useRefreshSession();
   const { userId, profile, loading } = useSession();
   // Lived experience and carer prompts are edited (and saved) separately so
   // one network's answers can never be overwritten by, or moved into, the other.
@@ -97,6 +98,7 @@ export default function EditProfile() {
   async function reload() {
     // Force the session/profile to refetch — easiest is a soft route refresh
     router.refresh();
+    await refreshSession();
     await refetchPrompts();
     await refetchCarerPrompts();
     await refetchMedia();

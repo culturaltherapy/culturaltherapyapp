@@ -139,6 +139,7 @@ export default function JoinCarersPage() {
 
       try { localStorage.removeItem(DRAFT_KEY); } catch {}
       await qc.invalidateQueries({ queryKey: ["my_networks"] });
+      await qc.invalidateQueries({ queryKey: ["session"] });
       setNetwork("carers");
       router.push("/carers/home");
     } catch (e: any) {

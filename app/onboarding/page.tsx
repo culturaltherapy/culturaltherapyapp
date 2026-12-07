@@ -25,7 +25,7 @@ import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { MediaUploader } from "@/components/media/MediaUploader";
 import { MediaGallery } from "@/components/media/MediaGallery";
 import { useProfileMedia } from "@/lib/hooks/useProfileMedia";
-import { useSession } from "@/lib/hooks/useSession";
+import { useSession, useRefreshSession } from "@/lib/hooks/useSession";
 import { PRESENCE_EMBED, flattenPresence, saveLivedExperiencePresence } from "@/lib/presence";
 import {
   validateMeaningful,
@@ -91,6 +91,7 @@ function cocClausesFor(joiningAs: JoiningAs) {
 
 export default function Onboarding() {
   const router = useRouter();
+  const refreshSession = useRefreshSession();
   // Current step, by name. Index and totals come from the path's step list.
   const [stepId, setStepId] = React.useState<StepId>("account");
   const [saving, setSaving] = React.useState(false);
@@ -597,6 +598,8 @@ export default function Onboarding() {
             localStorage.removeItem(LEGACY_STEP_KEY);
             localStorage.removeItem("ct_pending_profile");
           } catch {}
+          // Every screen should now show the finished profile
+          await refreshSession();
           router.push(s.joiningAs === "carer" ? "/carers/home" : "/profile");
           return;
         }
@@ -613,6 +616,7 @@ export default function Onboarding() {
       setSaveErr(e?.message ?? "Something went wrong. You can edit your profile later.");
       setSaving(false);
       // Still navigate — don't trap the user
+      refreshSession();
       router.push("/profile");
     }
   }
