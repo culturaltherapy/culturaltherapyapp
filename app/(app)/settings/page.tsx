@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/hooks/useSession";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Textarea } from "@/components/ui/Field";
+import { Field, Input, Textarea, PasswordInput } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { queueAccountEmail } from "@/lib/email-queue";
@@ -218,10 +218,10 @@ function ChangePasswordForm() {
     <form ref={formRef} onSubmit={submit} className="rounded-md border border-line p-3 space-y-3">
       {fromReset && <p className="text-sm text-ink">Choose a new password to finish resetting it.</p>}
       <Field label="New password" hint="At least 8 characters">
-        <Input type="password" value={pass} onChange={(e) => setPass(e.target.value)} minLength={8} required />
+        <PasswordInput value={pass} onChange={(e) => setPass(e.target.value)} minLength={8} required />
       </Field>
       <Field label="Confirm new password">
-        <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+        <PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
       </Field>
       {err && <p className="text-sm text-crisis">{err}</p>}
       <div className="flex gap-2 justify-end">

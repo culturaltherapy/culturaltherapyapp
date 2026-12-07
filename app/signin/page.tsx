@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Field";
+import { Field, Input, PasswordInput } from "@/components/ui/Field";
 import { Sankofa } from "@/components/motifs/Motifs";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { safeNext } from "@/lib/safeNext";
@@ -219,8 +219,7 @@ export default function SignInPage() {
 
               {(mode === "signin" || mode === "signup") && (
                 <Field label="Password" required hint={mode === "signin" ? undefined : "8+ characters"}>
-                  <Input
-                    type="password"
+                  <PasswordInput
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required

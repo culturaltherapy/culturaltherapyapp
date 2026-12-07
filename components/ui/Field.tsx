@@ -43,6 +43,36 @@ export const Input = React.forwardRef<
   );
 });
 
+/** A password box with a Show / Hide button, so people can check what they typed. */
+export const PasswordInput = React.forwardRef<
+  HTMLInputElement,
+  Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">
+>(function PasswordInput({ className, ...props }, ref) {
+  const [show, setShow] = React.useState(false);
+  return (
+    <div className="relative">
+      <Input
+        ref={ref}
+        {...props}
+        type={show ? "text" : "password"}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        className={cn("pr-20", className)}
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-pressed={show}
+        aria-label={show ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 px-3.5 text-sm font-medium text-terracotta hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-terracotta rounded-r-md"
+      >
+        {show ? "Hide" : "Show"}
+      </button>
+    </div>
+  );
+});
+
 export const Textarea = React.forwardRef<
   HTMLTextAreaElement,
   React.TextareaHTMLAttributes<HTMLTextAreaElement>

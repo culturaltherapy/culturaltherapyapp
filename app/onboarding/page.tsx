@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Textarea, Select } from "@/components/ui/Field";
+import { Field, Input, Textarea, Select, PasswordInput } from "@/components/ui/Field";
 import { Chip } from "@/components/ui/Chip";
 import { Sankofa, Ubuntu, Pyramid, EyeOfHorus, Dwennimmen, Funtunfunefu } from "@/components/motifs/Motifs";
 import { Icon } from "@/components/ui/Icon";
@@ -859,8 +859,7 @@ function StepCreateAccount({ onSuccess, existingEmail }: { onSuccess: () => void
           />
         </Field>
         <Field label="Password" hint="At least 8 characters">
-          <Input
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Choose a strong password"
