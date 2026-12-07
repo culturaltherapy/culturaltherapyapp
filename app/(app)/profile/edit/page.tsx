@@ -7,6 +7,7 @@ import { useSession, useRefreshSession } from "@/lib/hooks/useSession";
 import { useUserPrompts } from "@/lib/hooks/useMyPrompts";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { saveLivedExperiencePresence } from "@/lib/presence";
+import { shrinkImage } from "@/lib/shrinkImage";
 import {
   experienceTagPool,
   promptLibrary,
@@ -338,11 +339,13 @@ function AvatarEditor({ userId, profile, onSaved }: { userId: string; profile: a
     try {
       const supa = getSupabaseBrowser();
       if (!supa) throw new Error("Not configured");
-      const ext = (file.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+      // Shrink phone photos (often several MB) before uploading
+      const img = await shrinkImage(file);
+      const ext = (img.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
       const path = `${userId}/avatar.${ext}`;
       const { error: uploadError } = await supa.storage
         .from("avatars")
-        .upload(path, file, { upsert: true, contentType: file.type });
+        .upload(path, img, { upsert: true, contentType: img.type });
       if (uploadError) throw uploadError;
       const { data } = supa.storage.from("avatars").getPublicUrl(path);
       const url = `${data.publicUrl}?v=${Date.now()}`;

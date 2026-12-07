@@ -2,6 +2,24 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { initials } from "@/lib/utils";
 
+/**
+ * Photos are uploaded at full camera size (often several MB). For pictures
+ * stored in Supabase, ask Supabase for a small copy sized for the circle,
+ * at twice the size for sharp screens.
+ */
+export function sizedImage(src: string, px: number): string {
+  const marker = "/storage/v1/object/public/";
+  if (!src.includes(marker)) return src;
+  const w = Math.min(800, Math.max(64, Math.round(px * 2)));
+  const [base, query] = src.split("?");
+  const params = new URLSearchParams(query ?? "");
+  params.set("width", String(w));
+  params.set("height", String(w));
+  params.set("resize", "cover");
+  params.set("quality", "75");
+  return `${base.replace(marker, "/storage/v1/render/image/public/")}?${params.toString()}`;
+}
+
 type Props = {
   name: string;
   color?: string;
@@ -46,7 +64,15 @@ export function Avatar({
       >
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={name} className="h-full w-full object-cover" />
+          <img
+            src={sizedImage(src, size)}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+            // If a small copy can't be made, fall back to the original
+            onError={(e) => { if (e.currentTarget.src !== src) e.currentTarget.src = src; }}
+          />
         ) : (
           <span className="font-mono uppercase tracking-wider">{initials(name)}</span>
         )}

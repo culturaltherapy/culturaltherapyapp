@@ -26,6 +26,7 @@ import { MediaUploader } from "@/components/media/MediaUploader";
 import { MediaGallery } from "@/components/media/MediaGallery";
 import { useProfileMedia } from "@/lib/hooks/useProfileMedia";
 import { useSession, useRefreshSession } from "@/lib/hooks/useSession";
+import { shrinkImageToDataURL } from "@/lib/shrinkImage";
 import { PRESENCE_EMBED, flattenPresence, saveLivedExperiencePresence } from "@/lib/presence";
 import {
   validateMeaningful,
@@ -1323,12 +1324,11 @@ function StepAvatar({ s, patch }: { s: State; patch: (p: Partial<State>) => void
   const { userId } = useSession();
   const { data: media = [] } = useProfileMedia(userId);
 
-  function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => patch({ avatar: reader.result as string });
-    reader.readAsDataURL(f);
+    // Shrunk first: a full-size phone photo is several MB
+    try { patch({ avatar: await shrinkImageToDataURL(f) }); } catch {}
   }
   return (
     <div>

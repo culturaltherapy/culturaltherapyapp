@@ -10,32 +10,40 @@ import { crisisResources as mockResources } from "@/lib/mock-data";
  */
 export type CrisisCategory = "crisis" | "carer_support" | "cared_for_crisis";
 
+type Line = { name: string; phone: string; url: string; hours: string };
+
+/**
+ * Every category for a country comes from one request, shared by the crisis
+ * banner (on every page) and the carers home. The numbers rarely change, so
+ * they're kept for an hour rather than fetched again on each page.
+ */
 export function useCrisisResources(countryCode: string, category: CrisisCategory = "crisis") {
   return useQuery({
-    queryKey: ["crisis_resources", countryCode, category],
-    queryFn: async () => {
-      // The mock list only holds general crisis lines.
-      const fallback = category === "crisis"
-        ? mockResources[countryCode as keyof typeof mockResources] ?? []
-        : [];
-
+    queryKey: ["crisis_resources", countryCode],
+    queryFn: async (): Promise<any[] | null> => {
       const supa = getSupabaseBrowser();
-      if (!supa) return fallback;
-
+      if (!supa) return null;
       const { data, error } = await (supa as any)
         .from("crisis_resources")
         .select("*")
-        .eq("country_code", countryCode)
-        .eq("category", category);
-
-      if (error || !data?.length) return fallback;
-      return (data as any[]).map((r) => ({
+        .eq("country_code", countryCode);
+      if (error) return null;
+      return data ?? [];
+    },
+    select: (rows): Line[] => {
+      // The mock list only holds general crisis lines.
+      const fallback: Line[] = category === "crisis"
+        ? (mockResources[countryCode as keyof typeof mockResources] as Line[] | undefined) ?? []
+        : [];
+      const mine = (rows ?? []).filter((r: any) => (r.category ?? "crisis") === category);
+      if (!mine.length) return fallback;
+      return mine.map((r: any) => ({
         name: r.name,
         phone: r.phone ?? "",
         url: r.url ?? "#",
         hours: r.hours ?? ""
       }));
     },
-    staleTime: 5 * 60_000
+    staleTime: 60 * 60_000
   });
 }
