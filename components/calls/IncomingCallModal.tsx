@@ -10,22 +10,21 @@ import {
   useUpdateCallStatus,
   type ModCall,
 } from "@/lib/hooks/useModCalls";
-import { JitsiCallModal } from "./JitsiCallModal";
+import { CallRoom } from "./CallRoom";
 
 const RING_TIMEOUT_MS = 30_000;
 
 /**
  * Mounted once at the AppShell so it triggers on every page. Watches for
  * any ringing mod_call addressed to the signed-in user and surfaces the
- * full-screen ring modal. After accept, hands off to JitsiCallModal.
+ * full-screen ring modal. After accept, hands off to CallRoom.
  */
 export function IncomingCallModal() {
-  const { userId, profile } = useSession();
-  const myAlias = profile?.alias ?? "Member";
+  const { userId } = useSession();
   const incoming = useIncomingCall(userId);
   const updateStatus = useUpdateCallStatus();
 
-  // Once accepted, hold a reference to the accepted call so JitsiCallModal
+  // Once accepted, hold a reference to the accepted call so CallRoom
   // stays mounted even when the incoming query result changes.
   const [activeCall, setActiveCall] = React.useState<ModCall | null>(null);
 
@@ -60,9 +59,9 @@ export function IncomingCallModal() {
 
   if (activeCall) {
     return (
-      <JitsiCallModal
+      <CallRoom
         call={activeCall}
-        myAlias={myAlias}
+        isCaller={false}
         onClose={() => setActiveCall(null)}
       />
     );

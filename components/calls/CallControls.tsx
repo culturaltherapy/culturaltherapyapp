@@ -8,8 +8,7 @@ import {
   type ModCall,
   type ModCallKind,
 } from "@/lib/hooks/useModCalls";
-import { JitsiCallModal } from "./JitsiCallModal";
-import { useSession } from "@/lib/hooks/useSession";
+import { CallRoom } from "./CallRoom";
 
 type Props = {
   recipientId: string;
@@ -21,13 +20,11 @@ type Props = {
 
 /**
  * The moderator-side trigger. Two buttons: voice + video. Clicking either
- * inserts a mod_calls row (status='ringing') and pops the Jitsi modal
+ * inserts a mod_calls row (status='ringing') and opens the call screen
  * immediately on the initiator's side. The recipient's IncomingCallModal
  * picks up the ring via Realtime.
  */
 export function CallControls({ recipientId, recipientAlias, reportId, label }: Props) {
-  const { profile } = useSession();
-  const myAlias = profile?.alias ?? "Moderator";
   const initiate = useInitiateModCall();
   const [activeCall, setActiveCall] = React.useState<ModCall | null>(null);
 
@@ -38,8 +35,8 @@ export function CallControls({ recipientId, recipientAlias, reportId, label }: P
         reportId: reportId ?? null,
         kind,
       });
-      // Open the Jitsi modal on our side immediately — we're already in the
-      // room, waiting for the recipient to accept and join.
+      // Open the call screen on our side immediately: we wait in the call
+      // for the member to accept and join.
       setActiveCall(call);
     } catch (e: any) {
       alert(e?.message ?? "Couldn't start the call.");
@@ -76,9 +73,9 @@ export function CallControls({ recipientId, recipientAlias, reportId, label }: P
       </div>
 
       {activeCall && (
-        <JitsiCallModal
-          call={activeCall}
-          myAlias={myAlias}
+        <CallRoom
+          call={{ ...activeCall, initiator: null }}
+          isCaller
           onClose={() => setActiveCall(null)}
         />
       )}

@@ -460,7 +460,7 @@ function VideoMinutesCard() {
   const { data: rows = [] } = useVideoMinutes(true);
   const { data: months = [], isLoading } = useVideoMinutesSince(VIDEO_PLAN.startedOn, true);
   const thisMonth = rows.reduce((n, r) => n + r.participant_minutes, 0);
-  const label: Record<string, string> = { lived_experience: "Lived experience", carers: "Carers" };
+  const label: Record<string, string> = { lived_experience: "Lived experience", carers: "Carers", moderator_calls: "Moderator calls" };
 
   const usedMinutes = months.reduce((n, m) => n + m.minutes, 0);
   const usedGbp = minutesToGbp(usedMinutes);

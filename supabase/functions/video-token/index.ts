@@ -9,6 +9,10 @@
 //           Functions → Secrets). SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are
 //           provided automatically.
 //
+// Moderator calls (mod_calls) use the same Zoom account: the caller sends
+// { callId } instead, and must be the moderator who started the call or the
+// member being called. The moderator gets host powers.
+//
 // The caller sends { meetingId }. We check, with the service role, that the
 // meeting exists, isn't over or cancelled, and that the caller is a member of
 // its space (or a moderator). Facilitators get host/manager powers (mute,
@@ -70,7 +74,49 @@ Deno.serve(async (req: Request) => {
   if (userErr || !user) return json({ error: "Please sign in again." }, 401);
 
   let meetingId: string | undefined;
-  try { meetingId = (await req.json())?.meetingId; } catch { /* handled below */ }
+  let callId: string | undefined;
+  try { const b = await req.json(); meetingId = b?.meetingId; callId = b?.callId; } catch { /* handled below */ }
+
+  // ── Moderator call ────────────────────────────────────────────
+  if (callId) {
+    if (!/^[0-9a-f-]{36}$/i.test(callId)) return json({ error: "Unknown call." }, 400);
+    const { data: call } = await admin
+      .from("mod_calls")
+      .select("id, initiator_id, recipient_id, room_name, status, created_at")
+      .eq("id", callId)
+      .maybeSingle();
+    if (!call) return json({ error: "Call not found." }, 404);
+    const isCaller = call.initiator_id === user.id;
+    if (!isCaller && call.recipient_id !== user.id) return json({ error: "This call isn't for you." }, 403);
+    if (!["ringing", "accepted"].includes(call.status)
+        || Date.now() - new Date(call.created_at).getTime() > 2 * 60 * 60 * 1000) {
+      return json({ error: "This call has ended." }, 409);
+    }
+    const { data: me } = await admin.from("profiles").select("alias").eq("id", user.id).maybeSingle();
+    const iat = Math.floor(Date.now() / 1000) - 30;
+    const exp = iat + 2 * 60 * 60;
+    const token = await signHs256({
+      app_key: ZOOM_KEY,
+      tpc: call.room_name,
+      role_type: isCaller ? 1 : 0,
+      version: 1,
+      iat,
+      exp,
+      user_key: user.id.slice(0, 36),
+      video_webrtc_mode: 1,
+      audio_webrtc_mode: 1,
+      cloud_recording_option: 0,
+    }, ZOOM_SECRET);
+    return json({
+      engine: "zoom",
+      token,
+      topic: call.room_name,
+      userName: (me?.alias ?? (isCaller ? "Moderator" : "Member")).slice(0, 50),
+      canHost: isCaller,
+      asModerator: false,
+    });
+  }
+
   if (!meetingId || !/^[0-9a-f-]{36}$/i.test(meetingId)) return json({ error: "Unknown meeting." }, 400);
 
   const { data: meeting } = await admin

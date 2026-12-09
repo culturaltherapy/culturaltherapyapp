@@ -3,7 +3,51 @@
 import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
-import { newRoomName } from "@/lib/jitsi";
+import type { VideoTicket } from "@/lib/hooks/useCoproMeetings";
+
+// Moderator calls run on the same Zoom video account as co-production
+// meetings (through our VideoEngine; no third-party pages). The room name is
+// the Zoom session name: long and random so nobody can guess it, and the
+// video-token function only gives passes to the two people on the call.
+function newRoomName(): string {
+  const uuid = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  return `CT-${uuid.replace(/-/g, "")}`;
+}
+
+/** A short-lived pass to join a moderator call, from the video-token function. */
+export async function getCallTicket(callId: string): Promise<VideoTicket> {
+  const supa = getSupabaseBrowser() as any;
+  if (!supa) throw new Error("Calls need a connection to the app's database.");
+  let { data, error } = await supa.functions.invoke("video-token", { body: { callId } });
+  if (error && error.context?.status === 401) {
+    const { error: refreshError } = await supa.auth.refreshSession();
+    if (refreshError) throw new Error("Your sign-in has ended. Please sign in again.");
+    ({ data, error } = await supa.functions.invoke("video-token", { body: { callId } }));
+  }
+  if (error) {
+    let message = "We couldn't connect the call.";
+    try { message = (await error.context?.json())?.error ?? message; } catch { /* keep default */ }
+    throw new Error(message);
+  }
+  return data as VideoTicket;
+}
+
+/** The current status of one call, so the caller sees if it's declined or missed. */
+export function useCallStatus(callId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["mod_calls", "status", callId],
+    enabled: !!callId,
+    refetchInterval: 3_000,
+    queryFn: async (): Promise<ModCallStatus | null> => {
+      const supa = getSupabaseBrowser() as any;
+      if (!supa || !callId) return null;
+      const { data } = await supa.from("mod_calls").select("status").eq("id", callId).maybeSingle();
+      return (data?.status as ModCallStatus) ?? null;
+    },
+  });
+}
 
 export type ModCallStatus = "ringing" | "accepted" | "declined" | "missed" | "ended";
 export type ModCallKind = "audio" | "video";
@@ -94,7 +138,7 @@ export function useIncomingCall(currentUserId: string | null | undefined): ModCa
 /**
  * Initiate a call as the moderator. Inserts a mod_calls row with
  * status='ringing'. Returns the row (including the room_name) so the
- * caller can open the Jitsi iframe.
+ * caller can open the call screen.
  */
 export function useInitiateModCall() {
   const qc = useQueryClient();
