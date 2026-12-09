@@ -171,7 +171,10 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
   const [people, setPeople] = React.useState<Participant[]>(engine.participants());
   const [speaker, setSpeaker] = React.useState<number | null>(null);
   const [sharer, setSharer] = React.useState<number | null>(null);
-  const [panel, setPanel] = React.useState<Panel>(meeting.agenda_note_id ? "notes" : null);
+  // Notes open beside the video on wide screens. On phones and tablets they'd
+  // cover the whole meeting, so there they wait for the Notes button.
+  const [panel, setPanel] = React.useState<Panel>(() =>
+    meeting.agenda_note_id && typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches ? "notes" : null);
   const [unread, setUnread] = React.useState(0);
   const panelRef = React.useRef<Panel>(panel);
   React.useEffect(() => { panelRef.current = panel; if (panel === "chat") setUnread(0); }, [panel]);
