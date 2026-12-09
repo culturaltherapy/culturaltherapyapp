@@ -113,7 +113,7 @@ export function PostCard({
           <span className="font-mono uppercase">{VIS_LABEL[post.visibility]}</span>
         )}
       </div>
-      <p className="mt-2 text-[15px] leading-relaxed whitespace-pre-wrap">{post.body}</p>
+      <p className="mt-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{post.body}</p>
 
       {/* Action row */}
       <div className="mt-3 pt-3 border-t border-line flex items-center gap-4 text-sm">

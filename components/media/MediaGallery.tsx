@@ -186,7 +186,7 @@ export function MediaGallery({
               )}
             </div>
             {localItems[openIdx].caption && (
-              <p className="mt-3 text-sm text-ink2">{localItems[openIdx].caption}</p>
+              <p className="mt-3 text-sm text-ink2 [overflow-wrap:anywhere]">{localItems[openIdx].caption}</p>
             )}
 
             {isOwner && <SharingControls m={localItems[openIdx]} ownerId={ownerId} />}

@@ -45,7 +45,7 @@ export function WallMediaCard({ m, isOwner }: { m: WallMedia; isOwner: boolean }
           <img src={m.url} alt={m.caption ?? ""} loading="lazy" decoding="async" className="max-h-[60dvh] max-w-full object-contain" />
         )}
       </div>
-      {m.caption && <p className="mt-2 text-[15px] leading-relaxed whitespace-pre-wrap">{m.caption}</p>}
+      {m.caption && <p className="mt-2 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{m.caption}</p>}
 
       <MediaInteractionsRow mediaId={m.id} ownerId={m.owner_id} />
 
