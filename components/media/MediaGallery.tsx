@@ -6,8 +6,11 @@ import { Icon } from "@/components/ui/Icon";
 import {
   useDeleteMedia,
   useReorderMedia,
+  useUpdateMediaSharing,
+  type MediaVisibility,
   type ProfileMedia,
 } from "@/lib/hooks/useProfileMedia";
+import { VIS_OPTIONS } from "@/lib/hooks/useWallPosts";
 import { InteractionsSection } from "@/components/interactions/InteractionsSection";
 import { useSession } from "@/lib/hooks/useSession";
 import { useProfile } from "@/lib/hooks/useProfile";
@@ -46,6 +49,8 @@ export function MediaGallery({
   const del = useDeleteMedia();
   const reorder = useReorderMedia();
   const [localItems, setLocalItems] = React.useState(items);
+  const { userId } = useSession();
+  const isOwner = !!userId && userId === ownerId;
 
   // Keep local order in sync with server
   React.useEffect(() => setLocalItems(items), [items]);
@@ -102,6 +107,8 @@ export function MediaGallery({
               )}
             </button>
 
+            {isOwner && <SharingBadge m={m} />}
+
             {m.caption && (
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 to-transparent text-bone text-xs p-2 line-clamp-2 pointer-events-none">
                 {m.caption}
@@ -109,7 +116,7 @@ export function MediaGallery({
             )}
 
             {canEdit && (
-              <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 group-hover:opacity-100 transition">
+              <div className="absolute top-1.5 right-1.5 flex gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition">
                 {i > 0 && (
                   <button
                     onClick={(e) => { e.stopPropagation(); move(i, -1); }}
@@ -182,12 +189,14 @@ export function MediaGallery({
               <p className="mt-3 text-sm text-ink2">{localItems[openIdx].caption}</p>
             )}
 
+            {isOwner && <SharingControls m={localItems[openIdx]} ownerId={ownerId} />}
+
             <MediaInteractionsRow
               mediaId={localItems[openIdx].id}
               ownerId={ownerId}
             />
 
-            {!canEdit && (
+            {!canEdit && !isOwner && (
               <div className="mt-3 flex justify-end">
                 <ReportButton
                   targetKind="post"
@@ -225,7 +234,7 @@ export function MediaGallery({
   );
 }
 
-function MediaInteractionsRow({ mediaId, ownerId }: { mediaId: string; ownerId: string }) {
+export function MediaInteractionsRow({ mediaId, ownerId }: { mediaId: string; ownerId: string }) {
   const { userId } = useSession();
   const { data: ownerProfile } = useProfile(ownerId);
   const { data: interactions } = useMediaInteractions(mediaId);
@@ -268,5 +277,66 @@ function MediaInteractionsRow({ mediaId, ownerId }: { mediaId: string; ownerId: 
       allowComments={allowComments}
       commentsTable="media_comments"
     />
+  );
+}
+
+const VIS_SHORT: Record<MediaVisibility, string> = { public: "Public", tribe: "My Tribes", private: "Just me" };
+
+/** Owner-only tile label: who can see it, and whether it's on the wall. */
+function SharingBadge({ m }: { m: ProfileMedia }) {
+  const vis = m.visibility ?? "public";
+  if (vis === "public" && !m.on_community_wall) return null;
+  return (
+    <span className="absolute top-1.5 left-1.5 rounded-pill bg-ink/70 text-bone text-[10px] px-2 py-0.5 pointer-events-none">
+      {m.on_community_wall ? "On the wall" : VIS_SHORT[vis]}
+    </span>
+  );
+}
+
+/** Owner: who can see this item, and whether it's on the Community Wall. */
+function SharingControls({ m, ownerId }: { m: ProfileMedia; ownerId: string }) {
+  const update = useUpdateMediaSharing();
+  const [err, setErr] = React.useState<string | null>(null);
+  const vis = m.visibility ?? "public";
+  const onWall = !!m.on_community_wall;
+
+  async function save(patch: { visibility?: MediaVisibility; onWall?: boolean }) {
+    setErr(null);
+    try { await update.mutateAsync({ id: m.id, ownerId, ...patch }); }
+    catch (e: any) { setErr(e?.message ?? "Couldn't save that. Please try again."); }
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-line p-3 text-sm space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor={`vis-${m.id}`} className="text-ink3">Who can see this</label>
+        <select
+          id={`vis-${m.id}`}
+          value={vis}
+          onChange={(e) => save({ visibility: e.target.value as MediaVisibility })}
+          disabled={update.isPending}
+          className="rounded-md border border-line bg-bone px-2 py-1.5 text-sm"
+        >
+          {VIS_OPTIONS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+        </select>
+        <span className="text-xs text-ink3">{VIS_OPTIONS.find((v) => v.value === vis)?.description}</span>
+      </div>
+      <label className={`flex items-start gap-2 ${vis !== "public" ? "opacity-50" : ""}`}>
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4"
+          checked={onWall}
+          disabled={vis !== "public" || update.isPending}
+          onChange={(e) => save({ onWall: e.target.checked })}
+        />
+        <span>
+          Show on the Community Wall
+          <span className="block text-xs text-ink3">
+            {vis === "public" ? "Everyone in this network sees it on their home page." : "Only Public photos and videos can go on the wall."}
+          </span>
+        </span>
+      </label>
+      {err && <p className="text-crisis text-xs">{err}</p>}
+    </div>
   );
 }

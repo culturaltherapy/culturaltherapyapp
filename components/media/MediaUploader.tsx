@@ -8,8 +8,11 @@ import {
   useUploadMedia,
   MAX_MEDIA_ITEMS,
   MAX_FILE_BYTES,
+  type MediaVisibility,
   type ProfileMedia,
 } from "@/lib/hooks/useProfileMedia";
+import { VIS_OPTIONS } from "@/lib/hooks/useWallPosts";
+import { useActiveNetwork } from "@/lib/networks";
 
 const ACCEPTED = "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm";
 
@@ -19,6 +22,8 @@ type Pending = {
   previewUrl: string;
   kind: "image" | "video";
   status: "queued" | "uploading" | "done" | "error";
+  visibility: MediaVisibility;
+  onWall: boolean;
   progress: number; // 0-100
   error?: string;
 };
@@ -38,6 +43,7 @@ export function MediaUploader({
 }) {
   const [pending, setPending] = React.useState<Pending[]>([]);
   const upload = useUploadMedia();
+  const { network } = useActiveNetwork();
 
   const remaining = MAX_MEDIA_ITEMS - existing.length;
   const atLimit = remaining <= 0;
@@ -61,6 +67,8 @@ export function MediaUploader({
         kind,
         status: "queued",
         progress: 0,
+        visibility: "public",
+        onWall: false,
       });
     }
     if (rejected.length > 0) {
@@ -86,6 +94,9 @@ export function MediaUploader({
         await upload.mutateAsync({
           file: pending[i].file,
           caption: pending[i].caption,
+          network,
+          visibility: pending[i].visibility,
+          onWall: pending[i].onWall,
           onProgress: (pct) => {
             setPending((cur) =>
               cur.map((p, idx) => (idx === i ? { ...p, progress: Math.round(pct) } : p))
@@ -112,6 +123,17 @@ export function MediaUploader({
       URL.revokeObjectURL(cur[i].previewUrl);
       return cur.filter((_, idx) => idx !== i);
     });
+  }
+
+  function setSharing(i: number, patch: Partial<Pick<Pending, "visibility" | "onWall">>) {
+    setPending((cur) =>
+      cur.map((p, idx) => {
+        if (idx !== i) return p;
+        const next = { ...p, ...patch };
+        if (next.visibility !== "public") next.onWall = false;
+        return next;
+      })
+    );
   }
 
   function setCaption(i: number, v: string) {
@@ -167,6 +189,28 @@ export function MediaUploader({
                   disabled={p.status === "uploading" || p.status === "done"}
                 />
               </Field>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                <label htmlFor={`up-vis-${i}`} className="text-ink3 text-xs">Who can see this</label>
+                <select
+                  id={`up-vis-${i}`}
+                  value={p.visibility}
+                  onChange={(e) => setSharing(i, { visibility: e.target.value as MediaVisibility })}
+                  disabled={p.status === "uploading" || p.status === "done"}
+                  className="rounded-md border border-line bg-bone px-2 py-1 text-sm"
+                >
+                  {VIS_OPTIONS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                </select>
+              </div>
+              <label className={`mt-2 flex items-center gap-2 text-sm ${p.visibility !== "public" ? "opacity-50" : ""}`}>
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={p.onWall}
+                  disabled={p.visibility !== "public" || p.status === "uploading" || p.status === "done"}
+                  onChange={(e) => setSharing(i, { onWall: e.target.checked })}
+                />
+                Also show on the Community Wall
+              </label>
               <div className="mt-2 flex items-center justify-between text-xs text-ink3">
                 <span>
                   {p.status === "queued" && `Queued · ${fmtMB(p.file.size)}`}

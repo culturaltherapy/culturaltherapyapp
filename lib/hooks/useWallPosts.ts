@@ -1,6 +1,7 @@
 "use client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import type { NetworkKind } from "@/lib/networks";
 
 export type WallPost = {
   id: string;
@@ -60,9 +61,11 @@ export function useWallPosts(ownerId: string | null | undefined) {
 export function useCreatePost() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ body, visibility }: {
+    mutationFn: async ({ body, visibility, network }: {
       body: string;
       visibility: Visibility;
+      /** The network it's posted in (posts belong to one network, 032). */
+      network?: NetworkKind;
     }) => {
       const supa = getSupabaseBrowser();
       if (!supa) throw new Error("Not configured");
@@ -74,6 +77,7 @@ export function useCreatePost() {
         body: body.trim(),
         visibility,
         village_id: null,
+        ...(network ? { network } : {}),
       }).select().single();
 
       if (error) throw error;
@@ -116,9 +120,10 @@ export function useUpdatePostVisibility() {
 // The Community Wall: recent public posts from every member, for the home
 // dashboard. RLS already allows any authenticated user to read visibility
 // = 'public' posts regardless of tribe, so this needs no server changes.
-export function useCommunityWallFeed(limit = 20) {
+// Each network has its own wall: members of both see the one they're in.
+export function useCommunityWallFeed(network: NetworkKind, limit = 20) {
   return useQuery({
-    queryKey: ["community_wall_feed", limit],
+    queryKey: ["community_wall_feed", network, limit],
     queryFn: async (): Promise<WallPostWithOwner[]> => {
       const supa = getSupabaseBrowser();
       if (!supa) return [];
@@ -130,6 +135,7 @@ export function useCommunityWallFeed(limit = 20) {
         // and otherwise refuses to embed without specifying which one.
         .select("id, owner_id, body, visibility, village_id, created_at, edited_at, owner:profiles!posts_owner_id_fkey(alias, avatar_url, allow_wall_likes, allow_wall_comments)")
         .eq("visibility", "public")
+        .eq("network", network)
         .is("village_id", null)
         .order("created_at", { ascending: false })
         .limit(limit);

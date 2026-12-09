@@ -9,6 +9,9 @@ import { useMyTribes } from "@/lib/hooks/useTribes";
 import { useDiscussionRooms } from "@/lib/hooks/useDiscussions";
 import { useMyConnections } from "@/lib/hooks/useConnections";
 import { useCommunityWallFeed } from "@/lib/hooks/useWallPosts";
+import { useCommunityWallMedia } from "@/lib/hooks/useProfileMedia";
+import { WallMediaCard } from "@/components/media/WallMediaCard";
+import { useActiveNetwork } from "@/lib/networks";
 import { PostCard } from "@/components/posts/PostCard";
 import { PostComposer } from "@/components/posts/PostComposer";
 import { Avatar } from "@/components/ui/Avatar";
@@ -295,8 +298,16 @@ function MyConnectionsCard() {
 }
 
 function CommunityWallSection() {
-  const { data: posts = [], isLoading } = useCommunityWallFeed();
+  const { network } = useActiveNetwork();
+  const { data: posts = [], isLoading } = useCommunityWallFeed(network);
+  const { data: media = [], isLoading: mediaLoading } = useCommunityWallMedia(network);
   const { userId } = useSession();
+
+  // Posts and photos/videos together, newest first
+  const items = React.useMemo(() => [
+    ...posts.map((p) => ({ kind: "post" as const, at: p.created_at, p })),
+    ...media.map((m) => ({ kind: "media" as const, at: m.wall_shared_at ?? m.created_at, m })),
+  ].sort((a, b) => (a.at < b.at ? 1 : -1)), [posts, media]);
 
   return (
     <section className="mt-6">
@@ -309,24 +320,26 @@ function CommunityWallSection() {
 
       {userId && (
         <div className="mt-4">
-          <PostComposer fixedVisibility="public" placeholder="Share something with everyone on Cultural Therapy…" />
+          <PostComposer fixedVisibility="public" allowMedia placeholder="Share something with everyone on Cultural Therapy…" />
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading || mediaLoading ? (
         <p className="mt-3 text-sm text-ink3">Loading…</p>
-      ) : posts.length === 0 ? (
+      ) : items.length === 0 ? (
         <p className="mt-4 text-sm text-ink3">Nothing shared publicly yet — be the first.</p>
       ) : (
         <ul className="mt-4 space-y-3">
-          {posts.map((p) => (
+          {items.map((it) => it.kind === "media" ? (
+            <WallMediaCard key={`m-${it.m.id}`} m={it.m} isOwner={it.m.owner_id === userId} />
+          ) : (
             <PostCard
-              key={p.id}
-              post={p}
-              canDelete={p.owner_id === userId}
-              allowLikes={p.owner?.allow_wall_likes !== false}
-              allowComments={p.owner?.allow_wall_comments !== false}
-              author={{ id: p.owner_id, alias: p.owner?.alias ?? null, avatar_url: p.owner?.avatar_url ?? null }}
+              key={it.p.id}
+              post={it.p}
+              canDelete={it.p.owner_id === userId}
+              allowLikes={it.p.owner?.allow_wall_likes !== false}
+              allowComments={it.p.owner?.allow_wall_comments !== false}
+              author={{ id: it.p.owner_id, alias: it.p.owner?.alias ?? null, avatar_url: it.p.owner?.avatar_url ?? null }}
             />
           ))}
         </ul>

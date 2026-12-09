@@ -2,6 +2,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Upload as TusUpload } from "tus-js-client";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import type { NetworkKind } from "@/lib/networks";
 
 export const MAX_MEDIA_ITEMS = 20;
 /** Per-file upload cap. Matches the profile-media bucket file_size_limit. */
@@ -97,6 +98,18 @@ export type ProfileMedia = {
   sort_order: number;
   flagged: boolean;
   created_at: string;
+  /** Who can see it (migration 050), same choices as wall posts. */
+  visibility?: MediaVisibility;
+  /** Shown on the Community Wall (Public only). */
+  on_community_wall?: boolean;
+  wall_shared_at?: string | null;
+  network?: NetworkKind;
+};
+
+export type MediaVisibility = "public" | "tribe" | "private";
+
+export type WallMedia = ProfileMedia & {
+  owner: { alias: string | null; avatar_url: string | null } | null;
 };
 
 export function useProfileMedia(ownerId: string | null | undefined) {
@@ -130,6 +143,10 @@ export function useUploadMedia() {
       file: File;
       caption?: string;
       onProgress?: (pct: number) => void;
+      /** Which network it's shared in (the one the member is looking at). */
+      network?: NetworkKind;
+      visibility?: MediaVisibility;
+      onWall?: boolean;
     }) => {
       const { file, caption, onProgress } = opts;
       const supa = getSupabaseBrowser();
@@ -173,6 +190,9 @@ export function useUploadMedia() {
           kind,
           caption: caption?.trim() || null,
           sort_order: nextOrder,
+          ...(opts.network ? { network: opts.network } : {}),
+          visibility: opts.visibility ?? "public",
+          on_community_wall: (opts.visibility ?? "public") === "public" && !!opts.onWall,
         })
         .select()
         .single();
@@ -182,6 +202,57 @@ export function useUploadMedia() {
     },
     onSuccess: (media) => {
       qc.invalidateQueries({ queryKey: ["profile_media", media.owner_id] });
+      qc.invalidateQueries({ queryKey: ["community_wall_media"] });
+    },
+  });
+}
+
+/** Change who can see an item and whether it's on the Community Wall. */
+export function useUpdateMediaSharing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; ownerId: string; visibility?: MediaVisibility; onWall?: boolean }) => {
+      const supa = getSupabaseBrowser();
+      if (!supa) throw new Error("Not configured");
+      const patch: Record<string, unknown> = {};
+      if (v.visibility) patch.visibility = v.visibility;
+      if (v.onWall !== undefined) patch.on_community_wall = v.onWall;
+      const { error } = await (supa as any).from("profile_media").update(patch).eq("id", v.id);
+      if (error) throw error;
+      return v;
+    },
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: ["profile_media", v.ownerId] });
+      qc.invalidateQueries({ queryKey: ["community_wall_media"] });
+    },
+  });
+}
+
+/** Photos and videos members have shared to the Community Wall, newest first. */
+export function useCommunityWallMedia(network: NetworkKind, limit = 20) {
+  return useQuery({
+    queryKey: ["community_wall_media", network, limit],
+    queryFn: async (): Promise<WallMedia[]> => {
+      const supa = getSupabaseBrowser();
+      if (!supa) return [];
+      const { data, error } = await (supa as any)
+        .from("profile_media")
+        .select("*")
+        .eq("on_community_wall", true)
+        .eq("network", network)
+        .eq("flagged", false)
+        .order("wall_shared_at", { ascending: false })
+        .limit(limit);
+      if (error) {
+        console.error("useCommunityWallMedia error:", error.message);
+        return [];
+      }
+      const rows = (data ?? []) as ProfileMedia[];
+      const ids = Array.from(new Set(rows.map((r) => r.owner_id)));
+      if (!ids.length) return [];
+      const { data: people } = await (supa as any).from("profiles").select("id, alias, avatar_url").in("id", ids);
+      const byId = new Map<string, any>((people ?? []).map((p: any) => [p.id, p]));
+      return rows.map((r) => ({ ...r, owner: byId.get(r.owner_id) ?? null }));
     },
   });
 }
@@ -209,6 +280,7 @@ export function useDeleteMedia() {
     },
     onSuccess: (item) => {
       qc.invalidateQueries({ queryKey: ["profile_media", item.owner_id] });
+      qc.invalidateQueries({ queryKey: ["community_wall_media"] });
     },
   });
 }
