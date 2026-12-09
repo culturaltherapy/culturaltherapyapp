@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
+import { ScrollRow } from "@/components/ui/ScrollRow";
 import { cn } from "@/lib/utils";
 import { useCrisisPanel } from "@/lib/stores/crisis";
 import { createVideoEngine, type VideoEngine, type Participant, type BreakoutRoom, type BreakoutState } from "@/lib/copro/video";
@@ -299,11 +300,12 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
       {/* Controls */}
       {/* Phones: Crisis help pinned on the left and Leave pinned on the right, so
           both are always in view; the other controls scroll sideways between
-          them (three wrapped rows covered the video), fading at the edge to
-          show there's more. Wider screens: everything wrapped and centred. */}
+          them (three wrapped rows covered the video), with arrows and a fade
+          on the side that has more (ScrollRow). Wider screens: everything wrapped and centred. */}
       <div className="sticky bottom-16 lg:bottom-2 z-30 mt-3 surface px-2 sm:px-3 py-2 flex items-center gap-2 shadow-soft">
         <Button size="sm" variant="danger" className="shrink-0" onClick={() => openCrisis(true)}>Crisis help</Button>
-        <div className="flex-1 min-w-0 flex flex-nowrap sm:flex-wrap items-center gap-2 sm:justify-center overflow-x-auto [&>*]:shrink-0 [mask-image:linear-gradient(to_right,black_85%,transparent)] sm:[mask-image:none] pr-4 sm:pr-0">
+        <ScrollRow label="meeting controls" className="flex-1 min-w-0">
+        <div className="flex w-max sm:w-auto flex-nowrap sm:flex-wrap items-center gap-2 sm:justify-center [&>*]:shrink-0">
         <Button size="sm" variant={me?.muted ? "outline" : "primary"} onClick={() => (me?.muted ? engine.unmute() : engine.mute()).catch(() => toast("We couldn't use your microphone."))}>
           {me?.muted ? "Unmute" : "Mute"}
         </Button>
@@ -327,6 +329,7 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
         {myRoom && !isHost && <Button size="sm" variant="outline" onClick={() => engine.breakouts.askForHelp().then(() => toast("Asked the facilitator for help.")).catch(() => toast("Couldn't ask for help just now."))}>Ask for help</Button>}
         {engine.breakouts.canManage() && <Button size="sm" variant="outline" onClick={() => { if (confirm("End the meeting for everyone?")) onLeave(true); }}>End for all</Button>}
         </div>
+        </ScrollRow>
         <Button size="sm" variant="outline" className="shrink-0 border-crisis text-crisis" onClick={() => onLeave(false)}>Leave</Button>
       </div>
 

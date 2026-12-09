@@ -12,6 +12,7 @@ import { NewThreadModal } from "@/components/discussions/NewThreadModal";
 import { timeAgo } from "@/lib/utils";
 import { useActiveNetwork } from "@/lib/networks";
 import { SuggestRoomModal, MyRoomSuggestions } from "@/components/discussions/SuggestRoomModal";
+import { ScrollRow } from "@/components/ui/ScrollRow";
 
 export default function DiscussionsPage() {
   const { network } = useActiveNetwork();
@@ -49,10 +50,17 @@ export default function DiscussionsPage() {
       {/* Phones and tablets: rooms as a row of tabs right above the room, so
           switching room visibly changes what's underneath */}
       <nav aria-label="Rooms" className="lg:hidden mt-5 -mx-4 sm:-mx-6">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 mb-2">
+          <p className="eyebrow">Rooms</p>
+          <button type="button" onClick={() => setShowSuggest(true)} className="text-sm text-terracotta underline underline-offset-2 py-1">
+            + Suggest a room
+          </button>
+        </div>
         {roomsLoading ? (
           <p className="px-4 sm:px-6 py-2 text-sm text-ink3">Loading rooms…</p>
         ) : (
-          <ul className="flex gap-2 overflow-x-auto px-4 sm:px-6 pb-2 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ScrollRow label="rooms" scrollClassName="snap-x">
+          <ul className="flex w-max gap-2 px-4 sm:px-6 pb-2">
             {rooms.map((r: any) => {
               const active = r.id === roomId;
               return (
@@ -74,16 +82,8 @@ export default function DiscussionsPage() {
                 </li>
               );
             })}
-            <li className="snap-start shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowSuggest(true)}
-                className="inline-flex items-center gap-1 rounded-pill border border-dashed border-ink3 px-3.5 py-2 text-sm whitespace-nowrap text-ink2 hover:text-ink"
-              >
-                + Suggest a room
-              </button>
-            </li>
           </ul>
+          </ScrollRow>
         )}
       </nav>
 

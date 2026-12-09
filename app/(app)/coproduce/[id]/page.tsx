@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ReportButton } from "@/components/moderation/ReportButton";
+import { ScrollRow } from "@/components/ui/ScrollRow";
 import { cn, timeAgo } from "@/lib/utils";
 import type { NetworkKind } from "@/lib/networks";
 import {
@@ -83,7 +84,9 @@ export default function CoproSpacePage() {
 
       {!space.myRole ? <NotAMember space={space} /> : (
         <>
-          <nav className="mt-5 border-b border-line flex gap-1 overflow-x-auto" aria-label="Space sections">
+          <nav className="mt-5 border-b border-line" aria-label="Space sections">
+            <ScrollRow label="sections">
+            <div className="flex w-max gap-1">
             {TABS.map((t) => (
               <button
                 key={t}
@@ -94,6 +97,8 @@ export default function CoproSpacePage() {
                 {TAB_LABEL[t]}
               </button>
             ))}
+            </div>
+            </ScrollRow>
           </nav>
           <div className="mt-6">
             {tab === "overview" && <Overview space={space} onGo={choose} />}
