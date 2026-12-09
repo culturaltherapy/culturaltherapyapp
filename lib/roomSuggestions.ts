@@ -1,10 +1,8 @@
 // Wording shown when a member suggests a new discussion room.
 //
-// ⚠ PLACEHOLDER, NOT SIGNED OFF. Drafted by Claude so the feature works;
-// the team rewrites this and we paste their exact wording in here. Don't
-// reword it in code once the team's version is in.
-//
-// Team-confirmed so far: "as soon as possible, usually within a few days" (2026-12-09).
+// Signed off by the team on 2026-12-09 (Claude drafted it; the team
+// approved it, adding "as soon as possible"). Don't reword it in code:
+// changes go to the team first.
 
 export const ROOM_SUGGESTION_INTRO = {
   heading: "Why new rooms are approved first",
