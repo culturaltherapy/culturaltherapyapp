@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -22,7 +23,8 @@ const fmt = (iso: string) =>
 export function MeetingsTab({ space }: { space: CoproSpace }) {
   const { data: meetings = [], isLoading } = useCoproMeetings(space.id);
   const canWrite = (space.myRole === "facilitator" || space.myRole === "contributor") && !space.archived_at;
-  const [scheduling, setScheduling] = React.useState(false);
+  // null = form closed; "now" = start straight away; "later" = pick a time
+  const [scheduling, setScheduling] = React.useState<null | "now" | "later">(null);
 
   const now = Date.now();
   const upcoming = meetings.filter((m) => m.status === "live" || (m.status === "scheduled" && new Date(m.scheduled_for).getTime() + m.duration_minutes * 60_000 > now - 60 * 60_000));
@@ -35,9 +37,14 @@ export function MeetingsTab({ space }: { space: CoproSpace }) {
           Video meetings happen right here in the space. Cameras start on and microphones start off, with a preview first.
           Meetings aren't recorded.
         </p>
-        {canWrite && !scheduling && <Button size="sm" onClick={() => setScheduling(true)}><Icon name="plus" size={14} /> Schedule a meeting</Button>}
+        {canWrite && !scheduling && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setScheduling("now")}><Icon name="plus" size={14} /> Start a meeting now</Button>
+            <Button size="sm" variant="outline" onClick={() => setScheduling("later")}>Schedule for later</Button>
+          </div>
+        )}
       </div>
-      {scheduling && <ScheduleForm space={space} onDone={() => setScheduling(false)} />}
+      {scheduling && <ScheduleForm key={scheduling} space={space} initialWhen={scheduling} onDone={() => setScheduling(null)} />}
 
       <section>
         <h3 className="font-display text-xl">Upcoming</h3>
@@ -101,12 +108,14 @@ function MeetingCard({ space, m }: { space: CoproSpace; m: CoproMeeting }) {
   );
 }
 
-function ScheduleForm({ space, onDone }: { space: CoproSpace; onDone: () => void }) {
+function ScheduleForm({ space, initialWhen, onDone }: { space: CoproSpace; initialWhen: "now" | "later"; onDone: () => void }) {
+  const router = useRouter();
   const schedule = useScheduleMeeting();
+  const [when, setWhen] = React.useState<"now" | "later">(initialWhen);
   const createNote = useCreateCoproNote();
   const { data: notes = [] } = useCoproNotes(space.id);
   const tomorrow = new Date(Date.now() + 86_400_000);
-  const [title, setTitle] = React.useState("");
+  const [title, setTitle] = React.useState(initialWhen === "now" ? "Meeting now" : "");
   const [description, setDescription] = React.useState("");
   const [date, setDate] = React.useState(tomorrow.toISOString().slice(0, 10));
   const [time, setTime] = React.useState("18:00");
@@ -117,16 +126,19 @@ function ScheduleForm({ space, onDone }: { space: CoproSpace; onDone: () => void
 
   async function save() {
     setErr(null);
-    const when = new Date(`${date}T${time}`);
-    if (isNaN(when.getTime())) { setErr("Please choose a date and time."); return; }
+    const startNow = when === "now";
+    const start = startNow ? new Date() : new Date(`${date}T${time}`);
+    if (isNaN(start.getTime())) { setErr("Please choose a date and time."); return; }
     try {
       let agendaId: string | null = null;
       if (agenda === "new") agendaId = await createNote.mutateAsync({ spaceId: space.id, title: `${title.trim()}: notes` });
       else if (agenda) agendaId = agenda;
-      await schedule.mutateAsync({
-        spaceId: space.id, title, description, scheduledFor: when.toISOString(),
+      const meetingId = await schedule.mutateAsync({
+        spaceId: space.id, title, description, scheduledFor: start.toISOString(),
         durationMinutes: duration, agendaNoteId: agendaId,
       });
+      // Starting now: go straight to the meeting (camera preview first)
+      if (startNow && meetingId) { router.push(`/coproduce/${space.id}/meeting/${meetingId}`); return; }
       onDone();
     } catch (e: any) { setErr(e?.message ?? "We couldn't schedule the meeting."); }
   }
@@ -134,9 +146,27 @@ function ScheduleForm({ space, onDone }: { space: CoproSpace; onDone: () => void
   return (
     <div className="surface p-4 space-y-3">
       <Field label="Meeting title"><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} placeholder="e.g. Shaping chapter 2 together" /></Field>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <Field label="Start time"><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+      <div role="radiogroup" aria-label="When" className="inline-flex rounded-pill border border-line p-0.5">
+        {(["now", "later"] as const).map((w) => (
+          <button
+            key={w}
+            type="button"
+            role="radio"
+            aria-checked={when === w}
+            onClick={() => setWhen(w)}
+            className={cn("px-4 py-1.5 text-sm rounded-pill", when === w ? "bg-ink text-bone" : "text-ink2 hover:text-ink")}
+          >
+            {w === "now" ? "Now" : "Later"}
+          </button>
+        ))}
+      </div>
+      <div className={cn("grid gap-3", when === "later" ? "sm:grid-cols-3" : "max-w-xs")}>
+        {when === "later" && (
+          <>
+            <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Start time"><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+          </>
+        )}
         <Field label="Length">
           <Select value={String(duration)} onChange={(e) => setDuration(Number(e.target.value))}>
             {[30, 45, 60, 90, 120].map((d) => <option key={d} value={d}>{d} minutes</option>)}
@@ -151,11 +181,13 @@ function ScheduleForm({ space, onDone }: { space: CoproSpace; onDone: () => void
           {notes.map((n) => <option key={n.id} value={n.id}>Use: {n.title}</option>)}
         </Select>
       </Field>
-      <p className="text-xs text-ink3">Members of the space will be notified.</p>
+      <p className="text-xs text-ink3">
+        {when === "now" ? "Members of the space will be notified and can join straight away. You'll go to the meeting next." : "Members of the space will be notified."}
+      </p>
       {err && <p className="text-sm text-crisis">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="outline" onClick={onDone}>Cancel</Button>
-        <Button size="sm" onClick={save} disabled={title.trim().length < 3 || busy}>{busy ? "Scheduling…" : "Schedule"}</Button>
+        <Button size="sm" onClick={save} disabled={title.trim().length < 3 || busy}>{busy ? (when === "now" ? "Starting…" : "Scheduling…") : (when === "now" ? "Start meeting" : "Schedule")}</Button>
       </div>
     </div>
   );
