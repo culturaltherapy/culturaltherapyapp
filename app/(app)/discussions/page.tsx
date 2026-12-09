@@ -59,12 +59,12 @@ export default function DiscussionsPage() {
         {roomsLoading ? (
           <p className="px-4 sm:px-6 py-2 text-sm text-ink3">Loading rooms…</p>
         ) : (
-          <ScrollRow label="rooms" scrollClassName="snap-x">
+          <ScrollRow label="rooms">
           <ul className="flex w-max gap-2 px-4 sm:px-6 pb-2">
             {rooms.map((r: any) => {
               const active = r.id === roomId;
               return (
-                <li key={r.id} className="snap-start shrink-0">
+                <li key={r.id} className="shrink-0">
                   <button
                     type="button"
                     ref={active ? activeChipRef : undefined}
