@@ -297,9 +297,13 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
       </div>
 
       {/* Controls */}
-      {/* Phones: one row that scrolls sideways (three wrapped rows covered the video),
-          with Crisis help first so it's always in view. Wider screens: wrapped and centred. */}
-      <div className="sticky bottom-16 lg:bottom-2 z-30 mt-3 surface px-3 py-2 flex flex-nowrap sm:flex-wrap items-center gap-2 justify-start sm:justify-center overflow-x-auto shadow-soft [&>*]:shrink-0">
+      {/* Phones: Crisis help pinned on the left and Leave pinned on the right, so
+          both are always in view; the other controls scroll sideways between
+          them (three wrapped rows covered the video), fading at the edge to
+          show there's more. Wider screens: everything wrapped and centred. */}
+      <div className="sticky bottom-16 lg:bottom-2 z-30 mt-3 surface px-2 sm:px-3 py-2 flex items-center gap-2 shadow-soft">
+        <Button size="sm" variant="danger" className="shrink-0" onClick={() => openCrisis(true)}>Crisis help</Button>
+        <div className="flex-1 min-w-0 flex flex-nowrap sm:flex-wrap items-center gap-2 sm:justify-center overflow-x-auto [&>*]:shrink-0 [mask-image:linear-gradient(to_right,black_85%,transparent)] sm:[mask-image:none] pr-4 sm:pr-0">
         <Button size="sm" variant={me?.muted ? "outline" : "primary"} onClick={() => (me?.muted ? engine.unmute() : engine.mute()).catch(() => toast("We couldn't use your microphone."))}>
           {me?.muted ? "Unmute" : "Mute"}
         </Button>
@@ -321,9 +325,9 @@ function InMeeting({ space, meeting, engine, asModerator, onLeave }: {
           </Button>
         )}
         {myRoom && !isHost && <Button size="sm" variant="outline" onClick={() => engine.breakouts.askForHelp().then(() => toast("Asked the facilitator for help.")).catch(() => toast("Couldn't ask for help just now."))}>Ask for help</Button>}
-        <Button size="sm" variant="danger" className="order-first sm:order-none" onClick={() => openCrisis(true)}>Crisis help</Button>
-        <Button size="sm" variant="outline" onClick={() => onLeave(false)}>Leave</Button>
         {engine.breakouts.canManage() && <Button size="sm" variant="outline" onClick={() => { if (confirm("End the meeting for everyone?")) onLeave(true); }}>End for all</Button>}
+        </div>
+        <Button size="sm" variant="outline" className="shrink-0 border-crisis text-crisis" onClick={() => onLeave(false)}>Leave</Button>
       </div>
 
       {/* Toasts */}
