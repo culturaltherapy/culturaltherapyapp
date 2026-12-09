@@ -45,15 +45,21 @@ export function ScrollRow({ children, className, scrollClassName, label = "items
   }, [update]);
 
   // A small slide and back the first time there's more to see
+  // (only the first time; the timers are cleared on unmount, not when the
+  // slide itself changes which arrows show)
   const nudged = React.useRef(false);
+  const timers = React.useRef<number[]>([]);
+  React.useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
   React.useEffect(() => {
     const el = ref.current;
     if (!el || nudged.current || !right || left) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     nudged.current = true;
-    const t1 = window.setTimeout(() => el.scrollTo({ left: 48, behavior: "smooth" }), 500);
-    const t2 = window.setTimeout(() => el.scrollTo({ left: 0, behavior: "smooth" }), 1100);
-    return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const start = el.scrollLeft;
+    timers.current.push(
+      window.setTimeout(() => el.scrollTo({ left: start + 48, behavior: "smooth" }), 500),
+      window.setTimeout(() => el.scrollTo({ left: start, behavior: "smooth" }), 1100),
+    );
   }, [right, left]);
 
   function go(dir: 1 | -1) {
