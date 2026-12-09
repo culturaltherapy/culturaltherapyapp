@@ -235,11 +235,21 @@ export default function Onboarding() {
   React.useEffect(() => {
     const supa = getSupabaseBrowser();
     if (!supa) { setAuthChecked(true); return; }
-    supa.auth.getSession().then(({ data: { session } }) => {
+    supa.auth.getSession().then(async ({ data: { session } }) => {
+      if (session) {
+        // Already a member? Onboarding is finished, so go home instead of
+        // starting again (the front page's Join button and "Already have an
+        // account? Sign in" both lead back here). /home sends carers-only
+        // members on to the carers home.
+        const { data: prof } = await (supa as any)
+          .from("profiles").select("onboarding_completed_at").eq("id", session.user.id).maybeSingle();
+        if (prof?.onboarding_completed_at) { router.replace("/home"); return; }
+      }
       if (session?.user?.email) setSessionEmail(session.user.email);
       if (session) setStepId((cur) => (cur === "account" ? "welcome" : cur));
       setAuthChecked(true);
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function next() {
