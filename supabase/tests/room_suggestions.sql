@@ -94,8 +94,11 @@ begin
     then E'\nPASS 7: approving creates the room in the member''s network, with the moderator''s edits'
     else E'\nFAIL 7: approved room missing or wrong' end;
 
+  -- Notifications are private to their recipient, so look as A
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   select count(*) into n from public.notifications
    where user_id = a and kind = 'room_suggestion_approved' and ref_id = s1;
+  perform set_config('request.jwt.claims', json_build_object('sub', m, 'role', 'authenticated')::text, true);
   results := results || case when n = 1
     then E'\nPASS 8: the member is told their room was approved'
     else E'\nFAIL 8: no approval notification' end;
@@ -114,6 +117,7 @@ begin
     then E'\nPASS 10: declining creates no room'
     else E'\nFAIL 10: declining went wrong' end;
 
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   select count(*) into n from public.notifications
    where user_id = a and kind = 'room_suggestion_declined' and ref_id = s2 and payload->>'note' = 'There is already a room for this.';
   results := results || case when n = 1

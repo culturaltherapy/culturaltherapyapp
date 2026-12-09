@@ -99,3 +99,41 @@ export function useReviewRoomSuggestion() {
     },
   });
 }
+
+/** Moderators: the most recently reviewed suggestions, newest first. */
+export function useReviewedRoomSuggestions(enabled = true) {
+  return useQuery({
+    queryKey: ["room_suggestions", "reviewed"],
+    enabled,
+    queryFn: async (): Promise<RoomSuggestion[]> => {
+      const { supa } = await client();
+      if (!supa) return [];
+      const { data, error } = await supa.from("discussion_room_suggestions")
+        .select("*").neq("status", "pending").order("reviewed_at", { ascending: false }).limit(20);
+      if (error) throw error;
+      const rows = (data ?? []) as RoomSuggestion[];
+      const ids = Array.from(new Set(rows.map((r) => r.suggested_by)));
+      if (!ids.length) return rows;
+      const { data: people } = await supa.from("profiles").select("id, alias, avatar_url").in("id", ids);
+      const byId = new Map<string, any>((people ?? []).map((p: any) => [p.id, p]));
+      return rows.map((r) => ({ ...r, author: byId.get(r.suggested_by) ?? null }));
+    },
+  });
+}
+
+/** Members withdraw their own waiting suggestion; moderators delete any (migration 049). */
+export function useDeleteRoomSuggestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { supa } = await client();
+      if (!supa) throw new Error("Not configured");
+      const { error } = await supa.rpc("delete_room_suggestion", { p_id: id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["room_suggestions"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}

@@ -24,7 +24,7 @@ import { useVideoMinutes, useVideoMinutesSince } from "@/lib/hooks/useCoproMeeti
 import { VIDEO_PLAN, minutesToGbp } from "@/lib/copro/video/plan";
 import { Input } from "@/components/ui/Field";
 import { useCarerSupporters, useSetCarerSupporter } from "@/lib/hooks/useCarerSupporters";
-import { usePendingRoomSuggestions, useReviewRoomSuggestion, type RoomSuggestion } from "@/lib/hooks/useRoomSuggestions";
+import { useDeleteRoomSuggestion, usePendingRoomSuggestions, useReviewedRoomSuggestions, useReviewRoomSuggestion, type RoomSuggestion } from "@/lib/hooks/useRoomSuggestions";
 import { Textarea } from "@/components/ui/Field";
 
 // Tables that mod_hide_content() supports. Used to decide whether to show
@@ -225,6 +225,7 @@ function formatAction(action: string): string {
   if (action === "content_restored") return "restored content";
   if (action === "room_suggestion_approved") return "approved a suggested discussion room";
   if (action === "room_suggestion_declined") return "declined a suggested discussion room";
+  if (action === "room_suggestion_deleted") return "deleted a suggested discussion room";
   return action.replace(/_/g, " ");
 }
 
@@ -512,24 +513,75 @@ function VideoMinutesCard() {
 // a note. Approving creates the room in the member's network.
 function RoomSuggestionsCard() {
   const { data: pending = [], isLoading } = usePendingRoomSuggestions();
-  if (isLoading || pending.length === 0) {
-    return (
-      <section className="mt-6 surface p-4 text-sm">
-        <span className="eyebrow">Suggested discussion rooms</span>
-        <p className="mt-1 text-ink3">{isLoading ? "Loading…" : "No suggestions waiting."}</p>
-      </section>
-    );
-  }
+  const [showReviewed, setShowReviewed] = React.useState(false);
   return (
     <section className="mt-6 surface p-4 text-sm space-y-3">
       <div className="flex items-center gap-2">
         <span className="eyebrow">Suggested discussion rooms</span>
-        <span className="rounded-pill bg-terracotta text-bone px-2 py-0.5 text-[10px] font-mono">{pending.length} waiting</span>
+        {pending.length > 0 && (
+          <span className="rounded-pill bg-terracotta text-bone px-2 py-0.5 text-[10px] font-mono">{pending.length} waiting</span>
+        )}
       </div>
-      <ul className="space-y-3">
-        {pending.map((s) => <RoomSuggestionRow key={s.id} s={s} />)}
-      </ul>
+      {isLoading ? (
+        <p className="text-ink3">Loading…</p>
+      ) : pending.length === 0 ? (
+        <p className="text-ink3">No suggestions waiting.</p>
+      ) : (
+        <ul className="space-y-3">
+          {pending.map((s) => <RoomSuggestionRow key={s.id} s={s} />)}
+        </ul>
+      )}
+      <button
+        type="button"
+        onClick={() => setShowReviewed((v) => !v)}
+        aria-expanded={showReviewed}
+        className="text-xs text-ink2 underline underline-offset-2 py-1"
+      >
+        {showReviewed ? "Hide reviewed suggestions" : "Show reviewed suggestions"}
+      </button>
+      {showReviewed && <ReviewedRoomSuggestions />}
     </section>
+  );
+}
+
+function ReviewedRoomSuggestions() {
+  const { data: rows = [], isLoading } = useReviewedRoomSuggestions();
+  const del = useDeleteRoomSuggestion();
+  const [err, setErr] = React.useState<string | null>(null);
+  async function remove(s: RoomSuggestion) {
+    const extra = s.status === "approved" ? " The room it created stays open." : "";
+    if (!window.confirm(`Delete the suggestion "${s.title}" and its notifications? This can't be undone.${extra}`)) return;
+    setErr(null);
+    try { await del.mutateAsync(s.id); }
+    catch (e: any) { setErr(e?.message ?? "That didn't work. Please try again."); }
+  }
+  if (isLoading) return <p className="text-ink3">Loading…</p>;
+  if (!rows.length) return <p className="text-ink3">Nothing reviewed yet.</p>;
+  return (
+    <div>
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {rows.map((s) => (
+          <li key={s.id} className="p-2.5 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-medium text-ink truncate">{s.title}</p>
+              <p className="text-xs text-ink3">
+                {s.status === "approved" ? "Approved" : "Declined"} · {s.author?.alias ?? "A member"} · {s.network === "carers" ? "Carers" : "Lived experience"} · {timeAgo(s.reviewed_at ?? s.created_at)}
+              </p>
+              {s.review_note && <p className="text-xs text-ink2 mt-0.5">Note: {s.review_note}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={() => remove(s)}
+              disabled={del.isPending}
+              className="shrink-0 text-xs text-crisis underline underline-offset-2 py-1"
+            >
+              Delete
+            </button>
+          </li>
+        ))}
+      </ul>
+      {err && <p className="mt-2 text-crisis">{err}</p>}
+    </div>
   );
 }
 
@@ -540,6 +592,14 @@ function RoomSuggestionRow({ s }: { s: RoomSuggestion }) {
   const [isChat, setIsChat] = React.useState(s.is_chat);
   const [note, setNote] = React.useState("");
   const [err, setErr] = React.useState<string | null>(null);
+
+  const del = useDeleteRoomSuggestion();
+  async function remove() {
+    if (!window.confirm(`Delete the suggestion "${s.title}" without reviewing it? The member won't be told. Use this for tests or spam; to say no, use Decline.`)) return;
+    setErr(null);
+    try { await del.mutateAsync(s.id); }
+    catch (e: any) { setErr(e?.message ?? "That didn't work. Please try again."); }
+  }
 
   async function decide(approve: boolean) {
     setErr(null);
@@ -583,6 +643,9 @@ function RoomSuggestionRow({ s }: { s: RoomSuggestion }) {
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => decide(true)} disabled={review.isPending || title.trim().length < 3}>Approve and open room</Button>
         <Button size="sm" variant="outline" onClick={() => decide(false)} disabled={review.isPending}>Decline</Button>
+        <button type="button" onClick={remove} disabled={del.isPending} className="ml-auto text-xs text-crisis underline underline-offset-2 py-1">
+          Delete
+        </button>
       </div>
     </li>
   );

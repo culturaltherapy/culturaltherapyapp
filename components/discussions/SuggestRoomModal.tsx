@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Textarea } from "@/components/ui/Field";
 import { cn, timeAgo } from "@/lib/utils";
 import { ROOM_SUGGESTION_INTRO as INTRO } from "@/lib/roomSuggestions";
-import { useMyRoomSuggestions, useSuggestRoom } from "@/lib/hooks/useRoomSuggestions";
+import { useDeleteRoomSuggestion, useMyRoomSuggestions, useSuggestRoom } from "@/lib/hooks/useRoomSuggestions";
 import type { NetworkKind } from "@/lib/networks";
 
 const NETWORK_NAME: Record<NetworkKind, string> = {
@@ -125,7 +125,16 @@ export function SuggestRoomModal({ open, onClose, network }: { open: boolean; on
 /** A member's own suggestions and what happened to them. */
 export function MyRoomSuggestions() {
   const { data: mine = [] } = useMyRoomSuggestions();
+  const del = useDeleteRoomSuggestion();
+  const [err, setErr] = React.useState<string | null>(null);
   if (!mine.length) return null;
+
+  async function withdraw(id: string, title: string) {
+    if (!window.confirm(`Withdraw your suggestion "${title}"? The moderators won't see it any more.`)) return;
+    setErr(null);
+    try { await del.mutateAsync(id); }
+    catch (e: any) { setErr(e?.message ?? "That didn't work. Please try again."); }
+  }
   return (
     <section className="mt-4 surface p-3 text-sm">
       <p className="eyebrow px-1">Your room suggestions</p>
@@ -140,10 +149,23 @@ export function MyRoomSuggestions() {
               </span>
             </div>
             {s.review_note && <p className="text-xs text-ink2 mt-0.5">Moderator: {s.review_note}</p>}
-            <p className="text-[11px] text-ink3">{timeAgo(s.reviewed_at ?? s.created_at)}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] text-ink3">{timeAgo(s.reviewed_at ?? s.created_at)}</p>
+              {s.status === "pending" && (
+                <button
+                  type="button"
+                  onClick={() => withdraw(s.id, s.title)}
+                  disabled={del.isPending}
+                  className="text-xs text-ink3 underline underline-offset-2 hover:text-crisis py-1"
+                >
+                  Withdraw
+                </button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
+      {err && <p className="mt-2 text-xs text-crisis px-1">{err}</p>}
     </section>
   );
 }
