@@ -9,6 +9,10 @@ import type { BreakoutRoom, BreakoutState, JoinOptions, Participant, VideoEngine
 type Listeners = { [K in keyof VideoEvents]?: Set<VideoEvents[K]> };
 
 const VIDEO_360P = 2; // VideoQuality.Video_360P
+// Send the camera's whole picture. Zoom otherwise crops every camera to
+// 16:9, cutting the sides off ordinary 4:3 webcams and most of an upright
+// phone's picture.
+const CAPTURE = { originalRatio: true } as const;
 
 export async function createZoomEngine(): Promise<VideoEngine> {
   const ZoomVideo: any = (await import("@zoom/videosdk")).default;
@@ -26,6 +30,14 @@ export async function createZoomEngine(): Promise<VideoEngine> {
   // themselves in a room, we take them there once the rooms are open.
   let joinAfterOpen: string | null = null;
   const listeners: Listeners = {};
+  // Each camera's real shape (width ÷ height), so its video box can show the
+  // whole picture rather than a 16:9 crop
+  const ratios = new Map<number, number>();
+  const players = new Map<number, HTMLElement>();
+  const applyRatio = (id: number) => {
+    const el = players.get(id), r = ratios.get(id);
+    if (el && r) el.style.aspectRatio = String(r);
+  };
   const offs: (() => void)[] = [];
 
   function emit<K extends keyof VideoEvents>(event: K, ...args: Parameters<VideoEvents[K]>) {
@@ -188,6 +200,11 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       listen("subsession-ask-for-help", (p) => emit("breakoutHelpRequest", {
         userId: p.userId, name: p.displayName ?? "Member", roomId: p.subsessionId, roomName: roomName(p.subsessionName),
       }));
+      listen("video-aspect-ratio-change", (p: any) => {
+        if (!p?.userId || !p?.aspectRatio) return;
+        ratios.set(p.userId, p.aspectRatio);
+        applyRatio(p.userId);
+      });
       listen("subsession-ask-for-help-response", (p) => emit("breakoutHelpResponse", HELP[p.result] ?? "received"));
 
       emitParticipants();
@@ -200,7 +217,7 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       void (async () => {
         try { await stream.startAudio({ mute: !opts.micOn }); }
         catch { try { await stream.startAudio({ speakerOnly: true }); } catch { /* user can retry from the mic button */ } }
-        if (opts.cameraOn) { try { await stream.startVideo(); } catch { /* camera blocked: stays off */ } }
+        if (opts.cameraOn) { try { await stream.startVideo(CAPTURE); } catch { /* camera blocked: stays off */ } }
         if (joined) emitParticipants();
       })();
     },
@@ -211,7 +228,7 @@ export async function createZoomEngine(): Promise<VideoEngine> {
       try { await client.leave(endForAll && engine.isHost()); } catch { /* already gone */ }
     },
 
-    async startCamera() { await stream?.startVideo(); emitParticipants(); },
+    async startCamera() { await stream?.startVideo(CAPTURE); emitParticipants(); },
     async stopCamera() { await stream?.stopVideo(); emitParticipants(); },
     async mute() {
       if (!stream) return;
@@ -231,8 +248,13 @@ export async function createZoomEngine(): Promise<VideoEngine> {
 
     async attachVideo(participantId, container) {
       const el = await stream?.attachVideo(participantId, VIDEO_360P);
-      if (el && el instanceof HTMLElement) container.appendChild(el);
+      if (el && el instanceof HTMLElement) {
+        container.appendChild(el);
+        players.set(participantId, el);
+        applyRatio(participantId);
+      }
       return () => {
+        if (players.get(participantId) === el) players.delete(participantId);
         stream?.detachVideo(participantId).then((r: any) => {
           (Array.isArray(r) ? r : [r]).forEach((e: any) => e?.remove?.());
         }).catch(() => undefined);

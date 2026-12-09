@@ -191,5 +191,7 @@ a.btn,
 .copro-note-version p { margin: 0.4em 0; }
 
 /* ── Co-production meetings (video drawn by the video SDK into our tiles) ── */
-video-player-container.copro-video { display: block; width: 100%; height: 100%; }
-video-player-container.copro-video video-player { display: block; width: 100%; height: 100%; aspect-ratio: 16 / 9; }
+video-player-container.copro-video { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+/* Each picture keeps its camera's own shape (set per person when the camera
+   reports it) and fits inside the tile, with dark bars where shapes differ */
+video-player-container.copro-video video-player { display: block; height: 100%; width: auto; max-width: 100%; aspect-ratio: 16 / 9; }

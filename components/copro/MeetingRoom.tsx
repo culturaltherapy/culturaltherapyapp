@@ -134,7 +134,7 @@ function PreJoin({ meeting, cameraOn, setCameraOn, joining, error, onJoin, onBac
       <div className="mt-5 surface overflow-hidden">
         <div className="aspect-video bg-[#1c1612] flex items-center justify-center">
           {cameraOn && !camError
-            ? <video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-cover -scale-x-100" />
+            ? <video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-contain -scale-x-100" />
             : <p className="text-white/80 text-sm px-6 text-center">{camError ?? "Your camera is off."}</p>}
         </div>
         <div className="p-4 space-y-3">
