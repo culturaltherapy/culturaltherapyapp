@@ -166,6 +166,12 @@ function describe(n: Notification): string {
       return `welcomed you into ${n.payload?.space_title ?? "the co-production space"}`;
     case "copro_meeting_scheduled":
       return `scheduled a meeting: ${n.payload?.meeting_title ?? "a meeting"}${n.payload?.scheduled_for ? ` on ${new Date(n.payload.scheduled_for).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}`;
+    case "room_suggestion_received":
+      return `suggested a new discussion room: ${n.payload?.title ?? "a room"}`;
+    case "room_suggestion_approved":
+      return `approved your room suggestion. ${n.payload?.title ?? "Your room"} is now open${n.payload?.note ? `: "${n.payload.note}"` : ""}`;
+    case "room_suggestion_declined":
+      return `reviewed your room suggestion (${n.payload?.title ?? "a room"}) and it wasn't approved${n.payload?.note ? `: "${n.payload.note}"` : ""}`;
     case "copro_decision_open":
       return `asked for your response: ${n.payload?.decision_title ?? "a decision"} (${n.payload?.space_title ?? "co-production"})`;
     default:
@@ -209,6 +215,12 @@ function linkFor(n: Notification): string | null {
       return n.ref_id ? `/coproduce/${n.ref_id}` : "/coproduce";
     case "copro_meeting_scheduled":
       return n.ref_id ? `/coproduce/${n.ref_id}?tab=meetings` : "/coproduce";
+    case "room_suggestion_received":
+      return "/admin/moderation";
+    case "room_suggestion_approved":
+      return n.payload?.room_id ? `/discussions?room=${n.payload.room_id}` : "/discussions";
+    case "room_suggestion_declined":
+      return "/discussions";
     case "copro_decision_open":
       return n.ref_id ? `/coproduce/${n.ref_id}?tab=decisions${n.payload?.decision_id ? `&item=${n.payload.decision_id}` : ""}` : "/coproduce";
     default:

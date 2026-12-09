@@ -24,6 +24,8 @@ import { useVideoMinutes, useVideoMinutesSince } from "@/lib/hooks/useCoproMeeti
 import { VIDEO_PLAN, minutesToGbp } from "@/lib/copro/video/plan";
 import { Input } from "@/components/ui/Field";
 import { useCarerSupporters, useSetCarerSupporter } from "@/lib/hooks/useCarerSupporters";
+import { usePendingRoomSuggestions, useReviewRoomSuggestion, type RoomSuggestion } from "@/lib/hooks/useRoomSuggestions";
+import { Textarea } from "@/components/ui/Field";
 
 // Tables that mod_hide_content() supports. Used to decide whether to show
 // the "Hide / Restore" button for a given report row.
@@ -135,6 +137,7 @@ function ModerationQueue({
         </p>
       </header>
 
+      <RoomSuggestionsCard />
       <VideoMinutesCard />
       <CarerSupportersCard />
 
@@ -220,6 +223,8 @@ function formatAction(action: string): string {
   }
   if (action === "content_hidden") return "hid content";
   if (action === "content_restored") return "restored content";
+  if (action === "room_suggestion_approved") return "approved a suggested discussion room";
+  if (action === "room_suggestion_declined") return "declined a suggested discussion room";
   return action.replace(/_/g, " ");
 }
 
@@ -499,5 +504,86 @@ function VideoMinutesCard() {
         Counted from who joined and left each meeting. 10 people in a 1-hour meeting is 600 participant-minutes ({gbp(minutesToGbp(600))}).
       </p>
     </section>
+  );
+}
+
+// Members suggest discussion rooms (migration 048); moderators approve,
+// optionally tidying the name, description and type first, or decline with
+// a note. Approving creates the room in the member's network.
+function RoomSuggestionsCard() {
+  const { data: pending = [], isLoading } = usePendingRoomSuggestions();
+  if (isLoading || pending.length === 0) {
+    return (
+      <section className="mt-6 surface p-4 text-sm">
+        <span className="eyebrow">Suggested discussion rooms</span>
+        <p className="mt-1 text-ink3">{isLoading ? "Loading…" : "No suggestions waiting."}</p>
+      </section>
+    );
+  }
+  return (
+    <section className="mt-6 surface p-4 text-sm space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="eyebrow">Suggested discussion rooms</span>
+        <span className="rounded-pill bg-terracotta text-bone px-2 py-0.5 text-[10px] font-mono">{pending.length} waiting</span>
+      </div>
+      <ul className="space-y-3">
+        {pending.map((s) => <RoomSuggestionRow key={s.id} s={s} />)}
+      </ul>
+    </section>
+  );
+}
+
+function RoomSuggestionRow({ s }: { s: RoomSuggestion }) {
+  const review = useReviewRoomSuggestion();
+  const [title, setTitle] = React.useState(s.title);
+  const [blurb, setBlurb] = React.useState(s.blurb ?? "");
+  const [isChat, setIsChat] = React.useState(s.is_chat);
+  const [note, setNote] = React.useState("");
+  const [err, setErr] = React.useState<string | null>(null);
+
+  async function decide(approve: boolean) {
+    setErr(null);
+    try {
+      await review.mutateAsync({ id: s.id, approve, note: note.trim(), title: title.trim(), blurb: blurb.trim(), isChat });
+    } catch (e: any) {
+      setErr(e?.message ?? "That didn't work. Please try again.");
+    }
+  }
+
+  return (
+    <li className="rounded-lg border border-line p-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink3">
+        <Avatar name={s.author?.alias ?? "Member"} src={s.author?.avatar_url} size={20} />
+        <span>{s.author?.alias ?? "A member"} · {timeAgo(s.created_at)}</span>
+        <Chip className={s.network === "carers" ? "border-forest text-forest" : ""}>{s.network === "carers" ? "Carers" : "Lived experience"}</Chip>
+      </div>
+      <p className="text-ink2"><span className="text-ink3">Why: </span>{s.reason}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block">
+          <span className="text-xs text-ink3">Room name</span>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} />
+        </label>
+        <label className="block">
+          <span className="text-xs text-ink3">One line about it</span>
+          <Input value={blurb} onChange={(e) => setBlurb(e.target.value)} maxLength={140} />
+        </label>
+      </div>
+      <div className="flex gap-2" role="radiogroup" aria-label="Type of room">
+        {[false, true].map((c) => (
+          <Chip key={String(c)} as="button" active={isChat === c} onClick={() => setIsChat(c)}>
+            {c ? "Live chat room" : "Topic room"}
+          </Chip>
+        ))}
+      </div>
+      <label className="block">
+        <span className="text-xs text-ink3">Note to the member (optional, shown to them)</span>
+        <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
+      </label>
+      {err && <p className="text-crisis">{err}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => decide(true)} disabled={review.isPending || title.trim().length < 3}>Approve and open room</Button>
+        <Button size="sm" variant="outline" onClick={() => decide(false)} disabled={review.isPending}>Decline</Button>
+      </div>
+    </li>
   );
 }

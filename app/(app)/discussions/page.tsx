@@ -11,12 +11,19 @@ import { Avatar } from "@/components/ui/Avatar";
 import { NewThreadModal } from "@/components/discussions/NewThreadModal";
 import { timeAgo } from "@/lib/utils";
 import { useActiveNetwork } from "@/lib/networks";
+import { SuggestRoomModal, MyRoomSuggestions } from "@/components/discussions/SuggestRoomModal";
 
 export default function DiscussionsPage() {
   const { network } = useActiveNetwork();
   const { data: rooms = [], isLoading: roomsLoading } = useDiscussionRooms(network);
   const [activeRoomId, setActiveRoomId] = React.useState<string | null>(null);
   const [showNewThread, setShowNewThread] = React.useState(false);
+  const [showSuggest, setShowSuggest] = React.useState(false);
+  // Opened from a link to a particular room (e.g. "your room is now open")
+  React.useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get("room");
+    if (r) setActiveRoomId(r);
+  }, []);
   const activeChipRef = React.useRef<HTMLButtonElement>(null);
   // Keep the chosen room's tab in view in the scrolling row
   React.useEffect(() => {
@@ -67,6 +74,15 @@ export default function DiscussionsPage() {
                 </li>
               );
             })}
+            <li className="snap-start shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowSuggest(true)}
+                className="inline-flex items-center gap-1 rounded-pill border border-dashed border-ink3 px-3.5 py-2 text-sm whitespace-nowrap text-ink2 hover:text-ink"
+              >
+                + Suggest a room
+              </button>
+            </li>
           </ul>
         )}
       </nav>
@@ -97,6 +113,10 @@ export default function DiscussionsPage() {
               })}
             </ul>
           )}
+          <div className="mt-3 border-t border-line pt-3 px-1">
+            <Button size="sm" variant="outline" full onClick={() => setShowSuggest(true)}>+ Suggest a room</Button>
+          </div>
+          <MyRoomSuggestions />
         </aside>
 
         <section>
@@ -171,6 +191,9 @@ export default function DiscussionsPage() {
           roomTitle={room.title}
         />
       )}
+      <SuggestRoomModal open={showSuggest} onClose={() => setShowSuggest(false)} network={network} />
+      {/* Phones and tablets: your suggestions under the room (the side panel is desktop only) */}
+      <div className="lg:hidden"><MyRoomSuggestions /></div>
     </div>
   );
 }
