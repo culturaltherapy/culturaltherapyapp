@@ -4,6 +4,7 @@
 // in the team's Word document first, then copy it here verbatim.
 //   - Video meetings section: drafts/Privacy-Policy-Video-Meetings-Final.docx
 //     (approved 04/12/2026, chat and retention update 05/12/2026)
+//     "Calls with moderators" added: team wording sent in chat 10/12/2026.
 //   - Main sections: drafts/Privacy-Policy-Main-Draft-Updated-09-12.docx, the
 //     team's "Rewrite" lines (approved by Michael Kojo Appau-Bonsu, Co-founder;
 //     data protection / safeguarding review by Gerald Appau-Bonsu; 09/12/2026).
@@ -37,6 +38,12 @@ export const PRIVACY_VIDEO_MEETINGS: { title: string; sections: PolicySection[] 
       heading: "What Zoom doesn't receive",
       body: [
         "Zoom doesn't receive your real name, email address, profile, the meeting chat, the meeting's shared notes, or any documents in the space. These stay safe with Cultural Therapy.",
+      ],
+    },
+    {
+      heading: "Calls with moderators",
+      body: [
+        "Moderators will need to talk to a member by voice or video on occasions, for example after a report or to check someone is safe. These calls use the same Zoom service as co-production meetings and work the same way: they happen on our own screen, they are never recorded, and Zoom receives the same limited details described in this section. Only the moderator and the member are on the call.",
       ],
     },
     {
@@ -85,7 +92,7 @@ export const PRIVACY_VIDEO_MEETINGS: { title: string; sections: PolicySection[] 
 };
 
 /** Main sections, in order. The video meetings section goes before the last one. */
-export const PRIVACY_LAST_UPDATED = "9 December 2026";
+export const PRIVACY_LAST_UPDATED = "10 December 2026";
 
 export const PRIVACY_MAIN: PolicySection[] = [
   {
