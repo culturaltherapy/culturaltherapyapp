@@ -17,7 +17,7 @@ export function BottomNav() {
 
   React.useEffect(() => { setMoreOpen(false); }, [pathname]);
 
-  const cell = "flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] tracking-tight w-full";
+  const cell = "flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] max-[359px]:text-[10px] max-[359px]:tracking-tighter tracking-tight w-full";
 
   return (
     <>

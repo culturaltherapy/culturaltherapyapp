@@ -24,6 +24,7 @@ export function useNavItems(): { main: NavItem[]; more: NavItem[] } {
 
   const main: NavItem[] = [
     { href: NETWORK_HOME[network], label: "Home", icon: "home" },
+    { href: "/profile", label: "My profile", short: "Profile", icon: "user" },
     { href: "/network", label: "Network", icon: "users" },
     { href: "/messages", label: "Messages", icon: "message" },
     { href: "/tribes", label: "My Tribe", short: "Tribe", icon: "shield" },
@@ -41,5 +42,8 @@ export function useNavItems(): { main: NavItem[]; more: NavItem[] } {
 }
 
 export function isActive(pathname: string | null, href: string) {
+  // "My profile" covers your own profile and its edit page, not other
+  // members' profiles (/profile/<id>).
+  if (href === "/profile") return pathname === "/profile" || !!pathname?.startsWith("/profile/edit");
   return !!pathname && (pathname === href || pathname.startsWith(href + "/"));
 }

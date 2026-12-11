@@ -73,6 +73,17 @@ export default function EditProfile() {
   const { data: carerPresence } = useCarerPresence(inCarers ? userId : null);
   const { data: media = [], refetch: refetchMedia } = useProfileMedia(userId);
   const [openSection, setOpenSection] = React.useState<SectionKey | null>(null);
+
+  // /profile/edit?section=prompts opens that section and scrolls to it
+  React.useEffect(() => {
+    if (loading) return;
+    const want = new URLSearchParams(window.location.search).get("section") as SectionKey | null;
+    if (!want) return;
+    setOpenSection(want);
+    requestAnimationFrame(() => {
+      document.getElementById(`edit-${want}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, [loading]);
   const [, forceRefresh] = React.useReducer((x) => x + 1, 0);
 
   if (loading) {
@@ -126,6 +137,7 @@ export default function EditProfile() {
         <SectionCard
           title="Avatar"
           summary={(profile as any).avatar_url ? "Photo set" : "No photo yet"}
+          id="edit-avatar"
           open={openSection === "avatar"}
           onToggle={() => toggle("avatar")}
         >
@@ -140,6 +152,7 @@ export default function EditProfile() {
             (profile as any).birth_year ? `Age ${new Date().getFullYear() - (profile as any).birth_year}` : null,
             [profile.city, profile.country].filter(Boolean).join(", "),
           ].filter(Boolean).join(" · ")}
+          id="edit-identity"
           open={openSection === "identity"}
           onToggle={() => toggle("identity")}
         >
@@ -153,6 +166,7 @@ export default function EditProfile() {
               ? `${(profile as any).bio.slice(0, 60)}${(profile as any).bio.length > 60 ? "…" : ""}`
               : "Not set yet — add a few sentences about who you are."
           }
+          id="edit-bio"
           open={openSection === "bio"}
           onToggle={() => toggle("bio")}
         >
@@ -162,6 +176,7 @@ export default function EditProfile() {
         <SectionCard
           title="Photos & videos"
           summary={`${media.length} item${media.length === 1 ? "" : "s"}`}
+          id="edit-media"
           open={openSection === "media"}
           onToggle={() => toggle("media")}
         >
@@ -179,6 +194,7 @@ export default function EditProfile() {
         <SectionCard
           title="Roots"
           summary={`${((profile as any).descent ?? []).length} heritage · ${((profile as any).languages ?? []).length} languages`}
+          id="edit-roots"
           open={openSection === "roots"}
           onToggle={() => toggle("roots")}
         >
@@ -189,6 +205,7 @@ export default function EditProfile() {
         <SectionCard
           title="Lived experience"
           summary={`${((profile as any).experience_tags ?? []).length} tags`}
+          id="edit-experience"
           open={openSection === "experience"}
           onToggle={() => toggle("experience")}
         >
@@ -198,6 +215,7 @@ export default function EditProfile() {
         <SectionCard
           title="Self-description"
           summary={(profile as any).diagnosis ? `${(profile as any).diagnosis} · ${(profile as any).diagnosis_visibility ?? "private"}` : "Optional · private by default"}
+          id="edit-diagnosis"
           open={openSection === "diagnosis"}
           onToggle={() => toggle("diagnosis")}
         >
@@ -207,6 +225,7 @@ export default function EditProfile() {
         <SectionCard
           title="Prompts"
           summary={`${prompts.length} answered`}
+          id="edit-prompts"
           open={openSection === "prompts"}
           onToggle={() => toggle("prompts")}
         >
@@ -226,6 +245,7 @@ export default function EditProfile() {
           summary={carerPresence
             ? [labelFor(CARING_STATUS_OPTIONS, carerPresence.status), `${carerPresence.tags.length} tags`].join(" · ")
             : "Carers network"}
+          id="edit-caring"
           open={openSection === "caring"}
           onToggle={() => toggle("caring")}
         >
@@ -237,6 +257,7 @@ export default function EditProfile() {
         <SectionCard
           title="Carer prompts"
           summary={`${carerPrompts.length} answered · carers network only`}
+          id="edit-carerPrompts"
           open={openSection === "carerPrompts"}
           onToggle={() => toggle("carerPrompts")}
         >
@@ -253,6 +274,7 @@ export default function EditProfile() {
         <SectionCard
           title="Social links"
           summary={`${((profile as any).social_links ?? []).length} linked`}
+          id="edit-social"
           open={openSection === "social"}
           onToggle={() => toggle("social")}
         >
@@ -265,6 +287,7 @@ export default function EditProfile() {
             (profile as any).accepts_tribe_requests !== false && "Tribe",
             (profile as any).accepts_dms !== false && "DMs"
           ].filter(Boolean).join(" · ") || "All off"}
+          id="edit-contact"
           open={openSection === "contact"}
           onToggle={() => toggle("contact")}
         >
@@ -287,6 +310,7 @@ export default function EditProfile() {
             if (on === 0) return "All reactions off";
             return `${on} of 6 enabled`;
           })()}
+          id="edit-reactions"
           open={openSection === "reactions"}
           onToggle={() => toggle("reactions")}
         >
@@ -300,12 +324,12 @@ export default function EditProfile() {
 // ── Section wrapper ──────────────────────────────────────────────────────────
 
 function SectionCard({
-  title, summary, open, onToggle, children,
+  title, summary, open, onToggle, children, id,
 }: {
-  title: string; summary: string; open: boolean; onToggle: () => void; children: React.ReactNode;
+  title: string; summary: string; open: boolean; onToggle: () => void; children: React.ReactNode; id?: string;
 }) {
   return (
-    <li className={`surface p-5 ${open ? "sm:col-span-2" : ""}`}>
+    <li id={id} className={`surface p-5 scroll-mt-24 ${open ? "sm:col-span-2" : ""}`}>
       <button onClick={onToggle} className="w-full text-left">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-display text-xl">{title}</h2>

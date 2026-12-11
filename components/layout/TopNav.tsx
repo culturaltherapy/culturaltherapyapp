@@ -37,9 +37,9 @@ export function TopNav() {
       <div className="mx-auto flex max-w-shell items-center justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
           <Link href={NETWORK_HOME[network]} className="shrink-0" aria-label="Cultural Therapy home">
-            {/* Members of both networks get just the icon (wordmark on wide screens) so the switcher fits */}
-            <span className={isDual ? "sm:hidden lg:inline-flex xl:hidden" : "hidden"}><Logo size={26} withWordmark={false} /></span>
-            <span className={isDual ? "hidden sm:inline-flex lg:hidden xl:inline-flex" : "inline-flex"}><Logo size={26} /></span>
+            {/* Members of both networks get just the icon (wordmark on tablets, where the menu is at the bottom) so the switcher fits */}
+            <span className={isDual ? "sm:hidden lg:inline-flex" : "hidden"}><Logo size={26} withWordmark={false} /></span>
+            <span className={isDual ? "hidden sm:inline-flex lg:hidden" : "inline-flex"}><Logo size={26} /></span>
           </Link>
           <NetworkSwitcher />
         </div>
@@ -53,7 +53,7 @@ export function TopNav() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "px-2.5 py-2 rounded-md text-[15px] whitespace-nowrap",
+                  "px-2 py-2 rounded-md text-[14px] whitespace-nowrap",
                   active
                     ? "text-ink font-medium"
                     : "text-ink2 hover:text-ink hover:bg-ink/5"

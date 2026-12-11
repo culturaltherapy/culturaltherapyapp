@@ -113,6 +113,7 @@ export default function MyPublicProfile() {
               prompts={prompts}
               promptsLoading={promptsLoading}
               promptsTitle={network === "carers" ? "Carer prompts" : "Prompts"}
+              promptsSection={network === "carers" ? "carerPrompts" : "prompts"}
             />
           )}
 
@@ -217,6 +218,7 @@ function AboutTab({
   prompts,
   promptsLoading,
   promptsTitle = "Prompts",
+  promptsSection = "prompts",
 }: {
   bio: string | null;
   media: any[];
@@ -224,6 +226,7 @@ function AboutTab({
   canEdit: boolean;
   prompts: any[];
   promptsTitle?: string;
+  promptsSection?: string;
   promptsLoading: boolean;
 }) {
   return (
@@ -237,7 +240,7 @@ function AboutTab({
         <div className="surface p-5 sm:p-6 text-center">
           <p className="text-ink2 text-sm">
             Your bio is empty.{" "}
-            <Link href="/profile/edit" className="text-terracotta hover:underline">
+            <Link href="/profile/edit?section=bio" className="text-terracotta hover:underline">
               Add a few sentences
             </Link>{" "}
             so people get a feel for who you are.
@@ -270,7 +273,14 @@ function AboutTab({
       </div>
 
       <div>
-        <h3 className="font-display text-xl mb-3">{promptsTitle}</h3>
+        <div className="flex items-baseline justify-between mb-3">
+          <h3 className="font-display text-xl">{promptsTitle}</h3>
+          {canEdit && (
+            <Link href={`/profile/edit?section=${promptsSection}`} className="text-sm text-terracotta hover:underline">
+              Add or edit
+            </Link>
+          )}
+        </div>
         {promptsLoading ? (
           <div className="surface p-5">
             <div className="h-3 w-24 bg-line rounded animate-pulse" />
@@ -286,7 +296,7 @@ function AboutTab({
           <div className="surface p-5">
             <p className="text-ink3 text-sm">
               You haven't answered any prompts yet.{" "}
-              <Link href="/profile/edit" className="text-terracotta hover:underline">
+              <Link href={`/profile/edit?section=${promptsSection}`} className="text-terracotta hover:underline">
                 Add some
               </Link>.
             </p>
