@@ -96,6 +96,10 @@ export default function Onboarding() {
   // Current step, by name. Index and totals come from the path's step list.
   const [stepId, setStepId] = React.useState<StepId>("account");
   const [saving, setSaving] = React.useState(false);
+  // Blocks a second save while the first is still running or the app is
+  // moving on (a double tap once saved everything, and sent welcome emails,
+  // twice).
+  const finishingRef = React.useRef(false);
   const [saveErr, setSaveErr] = React.useState<string | null>(null);
   // Detected session email for step 0 "already signed in" variant
   const [sessionEmail, setSessionEmail] = React.useState<string | null>(null);
@@ -407,6 +411,8 @@ export default function Onboarding() {
   }, [current, s]);
 
   async function finish() {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
     setSaving(true);
     setSaveErr(null);
     try {
@@ -529,6 +535,7 @@ export default function Onboarding() {
                 console.error("Carers onboarding RPC error:", error.message);
                 setSaveErr(`We couldn't finish joining the carers network: ${error.message}`);
                 setSaving(false);
+                finishingRef.current = false;
                 return;
               }
             }
@@ -601,7 +608,7 @@ export default function Onboarding() {
             }
           }
 
-          setSaving(false);
+          // Keep the button disabled ("Saving…") until we've moved on
           // Clear restored state — onboarding is complete
           try {
             localStorage.removeItem(STORAGE_KEY);

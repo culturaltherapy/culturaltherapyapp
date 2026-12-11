@@ -375,14 +375,10 @@ async function handle(_req: Request): Promise<Response> {
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
-  // Drain up to 25 unsent rows
+  // Claim up to 25 unsent rows. Claiming (migration 054) means two copies
+  // of this function running at once never send the same email twice.
   const { data: emails, error: selErr } = await supabase
-    .from("account_email_queue")
-    .select("id, to_email, template, payload, attempts")
-    .is("sent_at", null)
-    .lt("attempts", 5)
-    .order("created_at", { ascending: true })
-    .limit(25);
+    .rpc("claim_account_emails", { p_limit: 25 });
 
   if (selErr) {
     return new Response(JSON.stringify({ error: selErr.message }), {
@@ -406,7 +402,7 @@ async function handle(_req: Request): Promise<Response> {
       failures.push({ id: e.id, reason: `unknown template '${e.template}'` });
       await supabase
         .from("account_email_queue")
-        .update({ attempts: (e.attempts ?? 0) + 1 })
+        .update({ attempts: (e.attempts ?? 0) + 1, claimed_at: null })
         .eq("id", e.id);
       continue;
     }
@@ -437,14 +433,14 @@ async function handle(_req: Request): Promise<Response> {
         failures.push({ id: e.id, reason: `resend ${r.status} ${errText}` });
         await supabase
           .from("account_email_queue")
-          .update({ attempts: (e.attempts ?? 0) + 1 })
+          .update({ attempts: (e.attempts ?? 0) + 1, claimed_at: null })
           .eq("id", e.id);
       }
     } catch (err: any) {
       failures.push({ id: e.id, reason: err?.message ?? "throw" });
       await supabase
         .from("account_email_queue")
-        .update({ attempts: (e.attempts ?? 0) + 1 })
+        .update({ attempts: (e.attempts ?? 0) + 1, claimed_at: null })
         .eq("id", e.id);
     }
   }
