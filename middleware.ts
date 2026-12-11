@@ -3,8 +3,19 @@ import { createServerClient } from "@supabase/ssr";
 
 const PUBLIC_PATHS = ["/", "/signin", "/onboarding", "/auth/callback", "/auth/confirm", "/privacy"];
 
+// The app's old address. Members with an old bookmark or home-screen icon
+// were signing in there, but Google sign-in can only finish on the real
+// address, so they came back signed out. Send them to the real address.
+const OLD_HOSTS = ["culturaltherapyapp.vercel.app"];
+const LIVE_ORIGIN = "https://www.culturaltherapy.app";
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const host = (request.headers.get("host") ?? "").toLowerCase();
+  if (OLD_HOSTS.includes(host)) {
+    return NextResponse.redirect(`${LIVE_ORIGIN}${pathname}${request.nextUrl.search}`, 308);
+  }
 
   // Always allow public paths and static assets
   if (
