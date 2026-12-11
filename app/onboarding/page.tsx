@@ -988,7 +988,7 @@ function StepIdentity({ s, patch }: { s: State; patch: (p: Partial<State>) => vo
           <Input
             value={s.realName}
             onChange={(e) => patch({ realName: e.target.value })}
-            placeholder="e.g. Gerald Bonsu"
+            placeholder="Your first and last name"
             autoComplete="name"
             maxLength={80}
           />

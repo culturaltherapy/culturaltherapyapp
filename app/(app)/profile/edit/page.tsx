@@ -471,7 +471,7 @@ function IdentityEditor({ userId, profile, onSaved }: { userId: string; profile:
           onChange={(e) => setRealName(e.target.value)}
           maxLength={80}
           autoComplete="name"
-          placeholder="e.g. Gerald Bonsu"
+          placeholder="Your first and last name"
         />
       </Field>
       <Field
