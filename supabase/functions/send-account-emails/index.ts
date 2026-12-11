@@ -156,6 +156,20 @@ const TEMPLATES: Record<string, Tpl> = {
         { label: "Open the carers network", href: `${APP_URL}/carers/home` }
       ),
   },
+  mod_call_missed: {
+    subject: "A moderator tried to call you",
+    html: (p) => {
+      const kind = p?.kind === "audio" ? "voice" : "video";
+      return shell(
+        "A moderator tried to call you.",
+        `<p>One of the Cultural Therapy moderators tried to reach you by ${kind} call, but the call wasn't answered. They may try again.</p>
+         <p style="margin-top:14px;">To answer a call, have Cultural Therapy open on your screen when it rings.</p>
+         <p style="color:${BRAND.ink3};font-size:13px;margin-top:24px;">If you need support right now, use <strong>Get help now</strong> in the red banner at the top of any page. If you're in immediate danger, call your local emergency number.</p>
+         <p style="color:${BRAND.ink3};font-size:13px;">These emails follow your message email setting in <em>Profile → Edit → Contact preferences</em>.</p>`,
+        { label: "Open Cultural Therapy", href: `${APP_URL}/home` }
+      );
+    },
+  },
   tribe_invitation: {
     subject: (p) => `${p?.actor_alias ?? "A member"} invited you to join a Tribe`,
     html: (p) => {

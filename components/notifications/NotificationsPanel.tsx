@@ -157,7 +157,7 @@ function describe(n: Notification): string {
     case "report_crisis":
       return `🚨 filed a CRISIS-severity report — needs attention now`;
     case "mod_call_missed":
-      return `tried to call you — moderator outreach`;
+      return `(moderator) tried to ${n.payload?.kind === "audio" ? "voice" : "video"} call you. They may try again; keep the app open to answer`;
     case "copro_request_received":
       return `asked to join ${n.payload?.space_title ?? "your co-production space"}`;
     case "copro_invitation":
