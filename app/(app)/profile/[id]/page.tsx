@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
 import { ReportButton } from "@/components/moderation/ReportButton";
+import { CallControls } from "@/components/calls/CallControls";
+import { useIsModerator } from "@/lib/hooks/useIsModerator";
 import { BlockButton } from "@/components/moderation/BlockButton";
 import { CarerChips } from "@/components/profile/CarerChips";
 import { useCarerPresence } from "@/lib/hooks/useCarerPresence";
@@ -47,6 +49,7 @@ export default function ViewProfile() {
   const profileOnline = useOnlineStatus((profile as any)?.last_seen_at);
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const isOwnProfile = !!currentUserId && currentUserId === params.id;
+  const isModerator = useIsModerator();
   const { data: connection } = useConnectionWith(isOwnProfile ? null : params.id);
   const { data: sharesTribe = false } = useSharesTribeWith(isOwnProfile ? null : params.id);
   const sendConnection = useSendConnectionRequest();
@@ -186,6 +189,13 @@ export default function ViewProfile() {
                 >
                   Message · connect first
                 </span>
+              )}
+
+              {/* Moderators only: call this member (not recorded) */}
+              {isModerator && !isOwnProfile && (
+                <div className="self-end">
+                  <CallControls recipientId={params.id} recipientAlias={alias} label="Moderator call" />
+                </div>
               )}
 
               <div className="self-end flex items-center gap-4">
