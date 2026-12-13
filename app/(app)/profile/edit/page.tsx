@@ -822,6 +822,7 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
   const [dms, setDms] = React.useState(profile.accepts_dms !== false);
   const [emailOnDm, setEmailOnDm] = React.useState((profile as any).email_on_dm !== false);
   const [showViews, setShowViews] = React.useState((profile as any).show_profile_views !== false);
+  const [readReceipts, setReadReceipts] = React.useState((profile as any).show_read_receipts !== false);
   const [emailOnTribe, setEmailOnTribe] = React.useState((profile as any).email_on_tribe_activity !== false);
   const [emailOnConnections, setEmailOnConnections] = React.useState((profile as any).email_on_connections !== false);
   const [emailOnReplies, setEmailOnReplies] = React.useState((profile as any).email_on_replies !== false);
@@ -845,6 +846,7 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
         accepts_dms: dms,
         email_on_dm: emailOnDm,
         show_profile_views: showViews,
+        show_read_receipts: readReceipts,
         email_on_tribe_activity: emailOnTribe,
         email_on_connections: emailOnConnections,
         email_on_replies: emailOnReplies,
@@ -863,6 +865,15 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
         <label className="flex items-center gap-2 text-sm text-ink2">
           <input type="checkbox" checked={dms} onChange={(e) => setDms(e.target.checked)} className="accent-terracotta" />
           Accept direct messages from connections
+        </label>
+        <label className="flex items-start gap-2 text-sm text-ink2">
+          <input type="checkbox" checked={readReceipts} onChange={(e) => setReadReceipts(e.target.checked)} className="accent-terracotta mt-1" />
+          <span>
+            Read receipts
+            <span className="block text-xs text-ink3">
+              People see &quot;Seen&quot; when you&apos;ve read their message. Turn this off and you won&apos;t see when others have read yours either.
+            </span>
+          </span>
         </label>
         <label className="flex items-start gap-2 text-sm text-ink2">
           <input type="checkbox" checked={showViews} onChange={(e) => setShowViews(e.target.checked)} className="accent-terracotta mt-1" />

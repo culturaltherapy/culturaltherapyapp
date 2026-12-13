@@ -1,4 +1,5 @@
 "use client";
+import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { useLiveTable } from "@/lib/realtime";
@@ -20,7 +21,10 @@ export type DmMessage = {
   sender_id: string;
   body: string;
   created_at: string;
+  /** Old records only; the app no longer uses it (migration 058) */
   read_at: string | null;
+  /** When the other person read it. Only set when both people have read receipts on. */
+  seen_at: string | null;
 };
 
 // ─────────────────────────────────────────────────────────────────
@@ -62,7 +66,11 @@ export function useMyDmThreads() {
         .in("id", uniqueOtherIds);
       const profMap = new Map<string, any>((profiles ?? []).map((p: any) => [p.id, p]));
 
-      // Last message + unread count per thread
+      // Unread counts come from each member's own read position (migration 058)
+      const { data: counts } = await (supa as any).rpc("my_dm_unread_counts");
+      const unreadMap = new Map<string, number>((counts ?? []).map((c: any) => [c.thread_id, c.unread]));
+
+      // Last message per thread
       const enriched = await Promise.all(threads.map(async (t: any) => {
         const otherId = t.user_a === me ? t.user_b : t.user_a;
 
@@ -74,18 +82,11 @@ export function useMyDmThreads() {
           .limit(1)
           .maybeSingle();
 
-        const { count: unread } = await (supa as any)
-          .from("dm_messages")
-          .select("*", { count: "exact", head: true })
-          .eq("thread_id", t.id)
-          .is("read_at", null)
-          .neq("sender_id", me);
-
         return {
           ...t,
           other: profMap.get(otherId) ?? null,
           last_message: lastMsg ?? null,
-          unread_count: unread ?? 0,
+          unread_count: unreadMap.get(t.id) ?? 0,
         } as DmThread;
       }));
 
@@ -205,15 +206,8 @@ export function useMarkThreadRead() {
     mutationFn: async (threadId: string) => {
       const supa = getSupabaseBrowser();
       if (!supa) return;
-      const { data: { session } } = await supa.auth.getSession();
-      if (!session) return;
-
-      const { error } = await (supa as any)
-        .from("dm_messages")
-        .update({ read_at: new Date().toISOString() })
-        .eq("thread_id", threadId)
-        .neq("sender_id", session.user.id)
-        .is("read_at", null);
+      // Also tells the sender "Seen", if both people have read receipts on
+      const { error } = await (supa as any).rpc("mark_dm_thread_read", { p_thread: threadId });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -221,4 +215,58 @@ export function useMarkThreadRead() {
       qc.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
+}
+
+// ─────────────────────────────────────────────────────────────────
+// "typing…" over a private channel only the two people can join
+// (migration 058). Nothing is stored.
+// ─────────────────────────────────────────────────────────────────
+export function useDmTyping(threadId: string | null, me: string | null | undefined) {
+  const [otherTyping, setOtherTyping] = React.useState(false);
+  const channelRef = React.useRef<any>(null);
+  const lastSent = React.useRef(0);
+  const clearTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    const supa: any = getSupabaseBrowser();
+    if (!supa || !threadId || !me) return;
+    const topic = `dm-typing:${threadId}`;
+    for (const ch of supa.getChannels?.() ?? []) {
+      if (ch.topic === `realtime:${topic}`) supa.removeChannel(ch);
+    }
+    const ch = supa
+      .channel(topic, { config: { private: true, broadcast: { self: false } } })
+      .on("broadcast", { event: "typing" }, ({ payload }: any) => {
+        if (!payload || payload.user_id === me) return;
+        if (clearTimer.current) clearTimeout(clearTimer.current);
+        setOtherTyping(!!payload.typing);
+        // If they stop without saying so (closed the app), clear it
+        if (payload.typing) clearTimer.current = setTimeout(() => setOtherTyping(false), 6000);
+      })
+      .subscribe();
+    channelRef.current = ch;
+    return () => {
+      if (clearTimer.current) clearTimeout(clearTimer.current);
+      ch.send({ type: "broadcast", event: "typing", payload: { user_id: me, typing: false } }).catch(() => undefined);
+      supa.removeChannel(ch);
+      channelRef.current = null;
+      setOtherTyping(false);
+    };
+  }, [threadId, me]);
+
+  /** Call on each keystroke; sends at most every 2.5 seconds. */
+  const typing = React.useCallback(() => {
+    const now = Date.now();
+    if (!channelRef.current || now - lastSent.current < 2500) return;
+    lastSent.current = now;
+    channelRef.current.send({ type: "broadcast", event: "typing", payload: { user_id: me, typing: true } }).catch(() => undefined);
+  }, [me]);
+
+  /** Call when the message is sent or the box is cleared. */
+  const stopped = React.useCallback(() => {
+    lastSent.current = 0;
+    channelRef.current?.send({ type: "broadcast", event: "typing", payload: { user_id: me, typing: false } }).catch(() => undefined);
+  }, [me]);
+
+  return { otherTyping, typing, stopped };
 }

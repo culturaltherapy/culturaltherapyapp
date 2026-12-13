@@ -7,6 +7,7 @@ import {
   useThreadMessages,
   useSendDm,
   useMarkThreadRead,
+  useDmTyping,
 } from "@/lib/hooks/useDirectMessages";
 import { useSession } from "@/lib/hooks/useSession";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
@@ -38,6 +39,17 @@ export default function ThreadView() {
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const listRef = React.useRef<HTMLUListElement>(null);
   const otherOnline = useOnlineStatus(meta?.other?.last_seen_at);
+  const { otherTyping, typing, stopped } = useDmTyping(params.threadId, me);
+  const receiptsOn = (myProfile as any)?.show_read_receipts !== false;
+  // "Seen" goes under my latest message the other person has read
+  const lastSeenId = React.useMemo(() => {
+    if (!receiptsOn) return null;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.sender_id === me) return m.seen_at ? m.id : null;
+    }
+    return null;
+  }, [messages, me, receiptsOn]);
 
   // Fetch thread + other user's profile once
   React.useEffect(() => {
@@ -90,6 +102,7 @@ export default function ThreadView() {
     if (!draft.trim()) return;
     const body = draft.trim();
     setDraft("");
+    stopped();
     try {
       await sendMsg.mutateAsync({ threadId: params.threadId, body });
     } catch (e: any) {
@@ -131,7 +144,9 @@ export default function ThreadView() {
           >
             {meta.other?.alias ?? "Member"}
           </Link>
-          <p className="text-xs text-ink3">Connected</p>
+          <p className="text-xs text-ink3" aria-live="polite">
+            {otherTyping ? <span className="text-terracotta">typing…</span> : "Connected"}
+          </p>
         </div>
       </header>
 
@@ -147,7 +162,7 @@ export default function ThreadView() {
               messages.map((m) => {
                 const mine = m.sender_id === me;
                 return (
-                  <li key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                  <li key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                     <div
                       className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed whitespace-pre-wrap ${
                         mine
@@ -160,9 +175,19 @@ export default function ThreadView() {
                         {timeAgo(m.created_at)}
                       </div>
                     </div>
+                    {m.id === lastSeenId && (
+                      <span className="mt-0.5 mr-1 text-[11px] text-ink3">Seen {timeAgo(m.seen_at!)}</span>
+                    )}
                   </li>
                 );
               })
+            )}
+            {otherTyping && (
+              <li className="flex justify-start" aria-hidden>
+                <span className="rounded-2xl rounded-bl-md border border-line bg-bone px-3.5 py-2 text-sm text-ink3">
+                  {meta.other?.alias ?? "They"} is typing…
+                </span>
+              </li>
             )}
             <div ref={bottomRef} />
           </ul>
@@ -176,7 +201,11 @@ export default function ThreadView() {
           <div className="pt-3 border-t border-line flex items-end gap-2">
             <textarea
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (e.target.value.trim()) typing(); else stopped();
+              }}
+              onBlur={() => stopped()}
               placeholder="Write a message…"
               rows={1}
               maxLength={5000}
