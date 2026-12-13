@@ -1052,11 +1052,21 @@ function PromptsEditor({ userId, existing, network, library, onSaved }: {
     setMedia(key, { kind, blob: file, mime: baseMime(file.type), durationS: check.durationS != null ? Math.round(check.durationS) : null, previewUrl: URL.createObjectURL(file) });
   }
 
-  const hasAnswer = (d: Draft) => !!d.media || validateMeaningful(d.answer, ruleFor(d.question)).ok;
+  // Answers already saved are kept as they are, even if they're shorter than
+  // today's rule (they used to be dropped silently on the next save)
+  const savedAnswer = (d: Draft) => existing.find((p) => p.id === d.id)?.answer.trim();
+  const needsCheck = (d: Draft) => !d.media && d.answer.trim() !== savedAnswer(d);
+  const isValid = (d: Draft) => !needsCheck(d) || validateMeaningful(d.answer, ruleFor(d.question)).ok;
+  // Empty answers are left out; anything with words or media is kept
+  const hasAnswer = (d: Draft) => !!d.media || d.answer.trim().length > 0;
 
   async function save() {
-    setBusy(true);
     setErr(null);
+    if (drafts.some((d) => hasAnswer(d) && !isValid(d))) {
+      setErr("Some answers need a little more before they can be saved (see above), or clear them to leave them out.");
+      return;
+    }
+    setBusy(true);
     const uploaded: string[] = [];
     try {
       const supa = getSupabaseBrowser();
@@ -1140,7 +1150,7 @@ function PromptsEditor({ userId, existing, network, library, onSaved }: {
       )}
       {drafts.map((d, i) => {
         const hasText = d.answer.trim().length > 0;
-        const v = hasText && !d.media ? validateMeaningful(d.answer, ruleFor(d.question)) : { ok: true as const };
+        const v = hasText && needsCheck(d) ? validateMeaningful(d.answer, ruleFor(d.question)) : { ok: true as const };
         const nudge = isCarers && hasText ? carerAnswerNudge(d.answer) : null;
         return (
           <div key={d.key} className="border border-line rounded-lg p-3">
