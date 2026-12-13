@@ -315,7 +315,7 @@ export default function Onboarding() {
     const filledPrompts = s.prompts.filter((p) => p.answer.trim());
     if (filledPrompts.length > 0 && includesLivedExperience(s.joiningAs)) {
       await (supa as any).from("profile_prompts").delete()
-        .eq("user_id", userId).eq("network", "lived_experience");
+        .eq("user_id", userId).eq("network", "lived_experience").is("media_path", null);
       await (supa as any).from("profile_prompts").insert(
         filledPrompts.map((p, i) => ({
           user_id: userId,
@@ -572,7 +572,7 @@ export default function Onboarding() {
             await (supa as any).from("profile_prompts")
               .delete()
               .eq("user_id", session.user.id)
-              .eq("network", "lived_experience");
+              .eq("network", "lived_experience").is("media_path", null);
           }
           if (filledPrompts.length > 0 && includesLivedExperience(s.joiningAs)) {
             await supa.from("profile_prompts").insert(
@@ -593,7 +593,7 @@ export default function Onboarding() {
             await (supa as any).from("profile_prompts")
               .delete()
               .eq("user_id", session.user.id)
-              .eq("network", "carers");
+              .eq("network", "carers").is("media_path", null);
             if (carerPrompts.length > 0) {
               await (supa as any).from("profile_prompts").insert(
                 carerPrompts.map((p, i) => ({

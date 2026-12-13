@@ -4,6 +4,8 @@ import * as React from "react";
 import { InteractionsSection } from "@/components/interactions/InteractionsSection";
 import { useSession } from "@/lib/hooks/useSession";
 import { ReportButton } from "@/components/moderation/ReportButton";
+import { PromptMediaView } from "@/components/profile/PromptMediaView";
+import type { PromptMedia } from "@/lib/hooks/usePromptMedia";
 import {
   usePromptInteractions,
   useLikePrompt,
@@ -21,6 +23,8 @@ export type PromptCardData = {
   user_id?: string;
   /** shown to the owner so they know who can read it */
   visibility?: string;
+  /** A voice note, picture or video answer; `answer` is then an optional caption */
+  media?: PromptMedia | null;
 };
 
 /**
@@ -60,9 +64,21 @@ export function PromptCard({
   return (
     <li className="surface p-5">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="eyebrow">{prompt.question}</p>
-          <p className="font-display text-lg mt-1 italic leading-snug">&ldquo;{prompt.answer}&rdquo;</p>
+          {prompt.media && (
+            <PromptMediaView
+              kind={prompt.media.kind}
+              path={prompt.media.path}
+              durationS={prompt.media.durationS}
+              label={prompt.answer.trim() || prompt.question}
+            />
+          )}
+          {prompt.answer.trim() && (
+            prompt.media
+              ? <p className="text-[15px] text-ink2 mt-2 leading-snug">{prompt.answer}</p>
+              : <p className="font-display text-lg mt-1 italic leading-snug">&ldquo;{prompt.answer}&rdquo;</p>
+          )}
           {isOwn && prompt.visibility && prompt.visibility !== "public" && (
             <p className="mt-2 text-xs text-ink3">
               {prompt.visibility === "private" ? "Only you can see this" : "Only your Tribe can see this"}

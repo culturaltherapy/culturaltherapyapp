@@ -117,7 +117,7 @@ export default function JoinCarersPage() {
       const prompts = carer.prompts.filter((p) =>
         validateMeaningful(p.answer, getPromptValidationRule(p.question, carerPromptLibrary)).ok
       );
-      await (supa as any).from("profile_prompts").delete().eq("user_id", userId).eq("network", "carers");
+      await (supa as any).from("profile_prompts").delete().eq("user_id", userId).eq("network", "carers").is("media_path", null);
       if (prompts.length > 0) {
         await (supa as any).from("profile_prompts").insert(
           prompts.map((p, n) => ({

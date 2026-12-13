@@ -180,7 +180,7 @@ async function fetchTarget(table: string, id: string): Promise<Preview | null> {
     case "profile_prompts": {
       const { data } = await (supa as any)
         .from("profile_prompts")
-        .select("question, answer, user_id, visibility")
+        .select("question, answer, user_id, visibility, media_kind, media_duration_s")
         .eq("id", id)
         .maybeSingle();
       if (!data) return null;
@@ -188,7 +188,14 @@ async function fetchTarget(table: string, id: string): Promise<Preview | null> {
       return {
         eyebrow: `Profile prompt · ${data.visibility ?? "?"}`,
         title: data.question,
-        body: `"${data.answer}"`,
+        // Media answers: say what it is; the moderator can play it on the
+        // member's profile (moderators can read every prompt's file)
+        body: [
+          data.media_kind
+            ? `[${data.media_kind === "audio" ? "Voice note" : data.media_kind === "image" ? "Picture" : "Video"}${data.media_duration_s ? `, ${Math.floor(data.media_duration_s / 60)}:${String(data.media_duration_s % 60).padStart(2, "0")}` : ""}. Open the profile to see or play it.]`
+            : "",
+          data.answer?.trim() ? `"${data.answer}"` : "",
+        ].filter(Boolean).join(" "),
         byline: owner ? `@${owner}` : undefined,
       };
     }

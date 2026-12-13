@@ -4,7 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession, useRefreshSession } from "@/lib/hooks/useSession";
-import { useUserPrompts } from "@/lib/hooks/useMyPrompts";
+import { useUserPrompts, type PromptAnswer } from "@/lib/hooks/useMyPrompts";
+import { PromptMediaView } from "@/components/profile/PromptMediaView";
+import { VoiceRecorder } from "@/components/profile/VoiceRecorder";
+import {
+  baseMime, checkPromptMedia, kindForFile, removePromptMedia, uploadPromptMedia,
+  type PromptMediaKind,
+} from "@/lib/hooks/usePromptMedia";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { saveLivedExperiencePresence } from "@/lib/presence";
 import { shrinkImage } from "@/lib/shrinkImage";
@@ -951,13 +957,29 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
 
 type PromptLib = { light: string[]; medium: string[]; heavy: string[] };
 
+/** A prompt answer's voice note, picture or video while editing. */
+type DraftMedia = {
+  kind: PromptMediaKind;
+  /** Already saved (unchanged) */
+  path?: string;
+  mime?: string | null;
+  durationS: number | null;
+  /** New, not uploaded yet */
+  blob?: Blob;
+  previewUrl?: string;
+};
+
 /**
- * Edits one network's prompts. Saving replaces only that network's rows,
+ * Edits one network's prompts. Saving changes only that network's rows,
  * so lived experience and carer answers never overwrite each other.
+ *
+ * An answer can be words, or a voice note (up to 5 minutes), picture or
+ * video (up to 2 minutes) with an optional caption. Saving updates answers
+ * in place, so their likes, comments and files are kept.
  */
 function PromptsEditor({ userId, existing, network, library, onSaved }: {
   userId: string;
-  existing: { id: string; question: string; answer: string }[];
+  existing: PromptAnswer[];
   network: NetworkKind;
   library: PromptLib;
   onSaved: () => void;
@@ -969,63 +991,137 @@ function PromptsEditor({ userId, existing, network, library, onSaved }: {
     { label: "Deeper · only your Tribe can read these", questions: library.medium },
     { label: "Heavy · kept private to you", questions: library.heavy },
   ];
-  type Draft = { question: string; answer: string };
+  type Draft = { key: string; id?: string; question: string; answer: string; media: DraftMedia | null; adding: PromptMediaKind | null };
   // Lived experience keeps its original rule; carer prompts use the same rule as joining
   const ruleFor = (q: string) =>
     isCarers ? getPromptValidationRule(q, library) : { minChars: 8, minWords: 2 };
 
+  const newKey = () => Math.random().toString(36).slice(2);
   const initial: Draft[] = existing.length > 0
-    ? existing.map((p) => ({ question: p.question, answer: p.answer }))
-    : [{ question: allQuestions[0], answer: "" }];
+    ? existing.map((p) => ({
+        key: p.id, id: p.id, question: p.question, answer: p.answer, adding: null,
+        media: p.media ? { kind: p.media.kind, path: p.media.path, mime: p.media.mime, durationS: p.media.durationS } : null,
+      }))
+    : [{ key: newKey(), question: allQuestions[0], answer: "", media: null, adding: null }];
 
   const [drafts, setDrafts] = React.useState<Draft[]>(initial);
   const [busy, setBusy] = React.useState(false);
+  const [progress, setProgress] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  const [mediaErr, setMediaErr] = React.useState<Record<string, string>>({});
 
-  function update(i: number, patch: Partial<Draft>) {
-    setDrafts((cur) => cur.map((d, idx) => (idx === i ? { ...d, ...patch } : d)));
+  // Free preview links when leaving
+  const draftsRef = React.useRef(drafts);
+  draftsRef.current = drafts;
+  React.useEffect(() => () => draftsRef.current.forEach((d) => d.media?.previewUrl && URL.revokeObjectURL(d.media.previewUrl)), []);
+
+  function update(key: string, patch: Partial<Draft>) {
+    setDrafts((cur) => cur.map((d) => (d.key === key ? { ...d, ...patch } : d)));
   }
   function add() {
     // Suggest a question they haven't used yet
     const used = new Set(drafts.map((d) => d.question));
     const next = allQuestions.find((q) => !used.has(q)) ?? allQuestions[0];
-    setDrafts((cur) => [...cur, { question: next, answer: "" }]);
+    setDrafts((cur) => [...cur, { key: newKey(), question: next, answer: "", media: null, adding: null }]);
   }
-  function remove(i: number) {
-    setDrafts((cur) => cur.filter((_, idx) => idx !== i));
+  function remove(key: string) {
+    setDrafts((cur) => cur.filter((d) => d.key !== key));
   }
+  function setMedia(key: string, media: DraftMedia | null) {
+    setDrafts((cur) => cur.map((d) => {
+      if (d.key !== key) return d;
+      if (d.media?.previewUrl) URL.revokeObjectURL(d.media.previewUrl);
+      return { ...d, media, adding: null };
+    }));
+    setMediaErr((m) => { const { [key]: _, ...rest } = m; return rest; });
+  }
+  async function takeFile(key: string, file: Blob, knownDuration?: number) {
+    const kind = kindForFile(file);
+    if (!kind) {
+      setMediaErr((m) => ({ ...m, [key]: "That file type isn't supported. Use a voice note, a photo (JPEG, PNG, WebP, GIF) or a video (MP4, MOV, WebM)." }));
+      return;
+    }
+    const check = await checkPromptMedia(file, kind, knownDuration);
+    if (check.error) { setMediaErr((m) => ({ ...m, [key]: check.error! })); return; }
+    setMedia(key, { kind, blob: file, mime: baseMime(file.type), durationS: check.durationS != null ? Math.round(check.durationS) : null, previewUrl: URL.createObjectURL(file) });
+  }
+
+  const hasAnswer = (d: Draft) => !!d.media || validateMeaningful(d.answer, ruleFor(d.question)).ok;
 
   async function save() {
     setBusy(true);
     setErr(null);
+    const uploaded: string[] = [];
     try {
       const supa = getSupabaseBrowser();
       if (!supa) throw new Error("Not configured");
-      const filled = drafts.filter((d) => validateMeaningful(d.answer, ruleFor(d.question)).ok);
+      const keep = drafts.filter(hasAnswer);
+      const prefix = isCarers ? "carer" : "prompt";
+      const stamp = Date.now().toString(36);
 
-      // Replace this network's prompts only
-      const { error: delError } = await (supa as any)
-        .from("profile_prompts").delete().eq("user_id", userId).eq("network", network);
-      if (delError) throw delError;
-
-      if (filled.length > 0) {
-        const { error: insError } = await (supa as any).from("profile_prompts").insert(
-          filled.map((d, i) => ({
-            user_id: userId,
-            prompt_id: `${isCarers ? "carer" : "prompt"}_${i}`,
-            question: d.question,
-            answer: d.answer.trim(),
-            visibility: defaultPromptVisibility(d.question, library),
-            network,
-          }))
-        );
-        if (insError) throw insError;
+      // 1) Upload new files first, so nothing is saved pointing at a missing file
+      const media: Record<string, { kind: PromptMediaKind; path: string; mime: string | null; durationS: number | null; size?: number } | null> = {};
+      const toUpload = keep.filter((d) => d.media?.blob);
+      let n = 0;
+      for (const d of keep) {
+        if (!d.media) { media[d.key] = null; continue; }
+        if (!d.media.blob) { media[d.key] = { kind: d.media.kind, path: d.media.path!, mime: d.media.mime ?? null, durationS: d.media.durationS }; continue; }
+        n++;
+        const label = d.media.kind === "audio" ? "voice note" : d.media.kind === "image" ? "picture" : "video";
+        setProgress(`Uploading ${label}${toUpload.length > 1 ? ` ${n} of ${toUpload.length}` : ""}…`);
+        const up = await uploadPromptMedia(userId, d.media.blob, d.media.kind, (pct) =>
+          setProgress(`Uploading ${label}${toUpload.length > 1 ? ` ${n} of ${toUpload.length}` : ""}… ${Math.round(pct)}%`));
+        uploaded.push(up.path);
+        media[d.key] = { kind: d.media.kind, path: up.path, mime: up.mime, durationS: d.media.durationS, size: up.size };
       }
+      setProgress("Saving…");
+
+      // 2) Update the answers that already exist, add the new ones
+      const fields = (d: Draft) => {
+        const m = media[d.key];
+        return {
+          question: d.question,
+          answer: d.answer.trim(),
+          visibility: defaultPromptVisibility(d.question, library),
+          media_kind: m?.kind ?? null,
+          media_path: m?.path ?? null,
+          media_mime: m?.mime ?? null,
+          media_duration_s: m?.durationS ?? null,
+          ...(m?.size != null ? { media_size: m.size } : m ? {} : { media_size: null }),
+        };
+      };
+      for (const d of keep.filter((x) => x.id)) {
+        const { error } = await (supa as any).from("profile_prompts").update(fields(d)).eq("id", d.id).eq("user_id", userId);
+        if (error) throw error;
+      }
+      const fresh = keep.filter((x) => !x.id);
+      if (fresh.length > 0) {
+        const { error } = await (supa as any).from("profile_prompts").insert(
+          fresh.map((d, i) => ({ user_id: userId, prompt_id: `${prefix}_${stamp}_${i}`, network, ...fields(d) }))
+        );
+        if (error) throw error;
+      }
+
+      // 3) Remove answers that were taken out or emptied
+      const keptIds = new Set(keep.map((d) => d.id).filter(Boolean));
+      const gone = existing.filter((p) => !keptIds.has(p.id)).map((p) => p.id);
+      if (gone.length > 0) {
+        const { error } = await (supa as any).from("profile_prompts").delete().in("id", gone).eq("user_id", userId);
+        if (error) throw error;
+      }
+
+      // 4) Delete files no answer uses any more
+      const stillUsed = new Set(Object.values(media).map((m) => m?.path).filter(Boolean));
+      await removePromptMedia(existing.map((p) => p.media?.path).filter((p): p is string => !!p && !stillUsed.has(p)));
+      uploaded.length = 0;
       onSaved();
     } catch (e: any) {
+      // Don't leave behind files from a save that didn't finish
+      await removePromptMedia(uploaded);
       setErr(e?.message ?? "Couldn't save prompts.");
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   }
 
@@ -1038,13 +1134,13 @@ function PromptsEditor({ userId, existing, network, library, onSaved }: {
       )}
       {drafts.map((d, i) => {
         const hasText = d.answer.trim().length > 0;
-        const v = hasText ? validateMeaningful(d.answer, ruleFor(d.question)) : { ok: true as const };
+        const v = hasText && !d.media ? validateMeaningful(d.answer, ruleFor(d.question)) : { ok: true as const };
         const nudge = isCarers && hasText ? carerAnswerNudge(d.answer) : null;
         return (
-          <div key={i} className="border border-line rounded-lg p-3">
+          <div key={d.key} className="border border-line rounded-lg p-3">
             <div className="flex items-baseline justify-between gap-2">
               <Field label={`Prompt ${i + 1}`}>
-                <Select value={d.question} onChange={(e) => update(i, { question: e.target.value })}>
+                <Select value={d.question} onChange={(e) => update(d.key, { question: e.target.value })}>
                   {groups.map((g) => (
                     <optgroup key={g.label} label={g.label}>
                       {g.questions.map((q) => <option key={q} value={q}>{q}</option>)}
@@ -1053,18 +1149,61 @@ function PromptsEditor({ userId, existing, network, library, onSaved }: {
                 </Select>
               </Field>
               {drafts.length > 1 && (
-                <button onClick={() => remove(i)} className="text-xs text-ink3 hover:text-crisis whitespace-nowrap mt-6">
+                <button onClick={() => remove(d.key)} className="text-xs text-ink3 hover:text-crisis whitespace-nowrap mt-6">
                   Remove
                 </button>
               )}
             </div>
-            <Field label="Your answer" error={v.ok ? undefined : v.reason}>
+
+            {d.media ? (
+              <div>
+                <PromptMediaView
+                  kind={d.media.kind}
+                  path={d.media.path}
+                  src={d.media.previewUrl}
+                  durationS={d.media.durationS}
+                  label={d.answer.trim() || d.question}
+                />
+                <button onClick={() => setMedia(d.key, null)} className="mt-1.5 text-xs text-ink3 hover:text-crisis">
+                  Remove {d.media.kind === "audio" ? "voice note" : d.media.kind === "image" ? "picture" : "video"}
+                </button>
+              </div>
+            ) : d.adding === "audio" ? (
+              <VoiceRecorder
+                onDone={(blob, secs) => takeFile(d.key, blob, secs)}
+                onCancel={() => update(d.key, { adding: null })}
+              />
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Answer with a voice note, picture or video">
+                <Button size="sm" variant="outline" onClick={() => update(d.key, { adding: "audio" })}>
+                  <Icon name="mic" size={14} /> Voice note
+                </Button>
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-line hover:bg-ink/5 cursor-pointer">
+                  <Icon name="camera" size={14} /> Picture
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" className="sr-only"
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) takeFile(d.key, f); }} />
+                </label>
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-line hover:bg-ink/5 cursor-pointer">
+                  <Icon name="play" size={14} /> Video
+                  <input type="file" accept="video/mp4,video/quicktime,video/webm" className="sr-only"
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) takeFile(d.key, f); }} />
+                </label>
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md text-ink3 hover:bg-ink/5 cursor-pointer">
+                  Audio file
+                  <input type="file" accept="audio/*" className="sr-only"
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) takeFile(d.key, f); }} />
+                </label>
+              </div>
+            )}
+            {mediaErr[d.key] && <p className="mt-1.5 text-sm text-crisis">{mediaErr[d.key]}</p>}
+
+            <Field label={d.media ? "Caption (optional)" : "Your answer"} error={v.ok ? undefined : v.reason}>
               <Textarea
                 rows={2}
                 value={d.answer}
-                onChange={(e) => update(i, { answer: e.target.value })}
+                onChange={(e) => update(d.key, { answer: e.target.value })}
                 maxLength={500}
-                placeholder="Take your time."
+                placeholder={d.media ? "A few words about it, also read out by screen readers." : "Take your time. Or answer with a voice note, picture or video."}
               />
             </Field>
             {nudge && (
@@ -1080,14 +1219,16 @@ function PromptsEditor({ userId, existing, network, library, onSaved }: {
         {isCarers
           ? "Light prompts can be read by any carer, deeper prompts only by your carers Tribe, and heavy prompts stay private to you."
           : "Light prompts can be read by any member, deeper prompts only by your Tribe, and heavy prompts stay private to you."}
+        {" "}Voice notes, pictures and videos follow the same rule. Voice notes can be up to 5 minutes and videos up to 2 minutes.
       </p>
       <button onClick={add} className="text-sm text-terracotta hover:underline">+ Add another prompt</button>
 
       {err && <p className="text-sm text-crisis">{err}</p>}
-      <div className="flex gap-2 pt-2">
-        <Button size="sm" onClick={save} disabled={busy}>
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        <Button size="sm" onClick={save} disabled={busy || drafts.some((d) => d.adding === "audio")}>
           {busy ? "Saving…" : "Save prompts"}
         </Button>
+        {progress && <span className="text-sm text-ink3" aria-live="polite">{progress}</span>}
       </div>
     </div>
   );
