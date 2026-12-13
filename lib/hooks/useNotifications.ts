@@ -27,7 +27,8 @@ export type NotificationKind =
   | "copro_meeting_scheduled"
   | "room_suggestion_received"
   | "room_suggestion_approved"
-  | "room_suggestion_declined";
+  | "room_suggestion_declined"
+  | "profile_viewed";
 
 export type Notification = {
   id: string;

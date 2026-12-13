@@ -821,6 +821,7 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
   const [tribe, setTribe] = React.useState(profile.accepts_tribe_requests !== false);
   const [dms, setDms] = React.useState(profile.accepts_dms !== false);
   const [emailOnDm, setEmailOnDm] = React.useState((profile as any).email_on_dm !== false);
+  const [showViews, setShowViews] = React.useState((profile as any).show_profile_views !== false);
   const [emailOnTribe, setEmailOnTribe] = React.useState((profile as any).email_on_tribe_activity !== false);
   const [emailOnConnections, setEmailOnConnections] = React.useState((profile as any).email_on_connections !== false);
   const [emailOnReplies, setEmailOnReplies] = React.useState((profile as any).email_on_replies !== false);
@@ -843,6 +844,7 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
         accepts_tribe_requests: tribe,
         accepts_dms: dms,
         email_on_dm: emailOnDm,
+        show_profile_views: showViews,
         email_on_tribe_activity: emailOnTribe,
         email_on_connections: emailOnConnections,
         email_on_replies: emailOnReplies,
@@ -861,6 +863,17 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
         <label className="flex items-center gap-2 text-sm text-ink2">
           <input type="checkbox" checked={dms} onChange={(e) => setDms(e.target.checked)} className="accent-terracotta" />
           Accept direct messages from connections
+        </label>
+        <label className="flex items-start gap-2 text-sm text-ink2">
+          <input type="checkbox" checked={showViews} onChange={(e) => setShowViews(e.target.checked)} className="accent-terracotta mt-1" />
+          <span>
+            Show who viewed my profile, and let others see when I view theirs
+            <span className="block text-xs text-ink3">
+              {isModerator
+                ? "As a moderator, your visits to other profiles are never shown."
+                : "Turn this off to browse privately. You then won't see who viewed you either."}
+            </span>
+          </span>
         </label>
         <label className="flex items-center gap-2 text-sm text-ink2">
           <input type="checkbox" checked={emailOnDm} onChange={(e) => setEmailOnDm(e.target.checked)} className="accent-terracotta" />

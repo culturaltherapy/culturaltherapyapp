@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { EyeOfHorus } from "@/components/motifs/Motifs";
 import { CarerChips } from "@/components/profile/CarerChips";
+import { ViewedYou } from "@/components/profile/ViewedYou";
 import { useCarerPresence } from "@/lib/hooks/useCarerPresence";
 import { useActiveNetwork, NETWORK_LABEL } from "@/lib/networks";
 
@@ -149,6 +150,8 @@ export default function MyPublicProfile() {
 
         {/* Sidebar (always visible across all tabs) */}
         <aside className="space-y-5">
+          <ViewedYou compact />
+
           {/* Languages */}
           <div className="surface p-5">
             <h3 className="font-display text-lg">Languages</h3>

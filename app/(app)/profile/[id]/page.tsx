@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProfile } from "@/lib/hooks/useProfile";
+import { useRecordProfileView } from "@/lib/hooks/useProfileViews";
 import { useUserPrompts } from "@/lib/hooks/useMyPrompts";
 import { useWallPosts } from "@/lib/hooks/useWallPosts";
 import { useProfileMedia } from "@/lib/hooks/useProfileMedia";
@@ -49,6 +50,8 @@ export default function ViewProfile() {
   const profileOnline = useOnlineStatus((profile as any)?.last_seen_at);
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const isOwnProfile = !!currentUserId && currentUserId === params.id;
+  // "Viewed you": the database ignores moderators and anyone who's turned it off
+  useRecordProfileView(!isOwnProfile && currentUserId && profile ? params.id : null);
   const isModerator = useIsModerator();
   const { data: connection } = useConnectionWith(isOwnProfile ? null : params.id);
   const { data: sharesTribe = false } = useSharesTribeWith(isOwnProfile ? null : params.id);

@@ -174,6 +174,8 @@ function describe(n: Notification): string {
       return `reviewed your room suggestion (${n.payload?.title ?? "a room"}) and it wasn't approved${n.payload?.note ? `: "${n.payload.note}"` : ""}`;
     case "copro_decision_open":
       return `asked for your response: ${n.payload?.decision_title ?? "a decision"} (${n.payload?.space_title ?? "co-production"})`;
+    case "profile_viewed":
+      return `viewed your profile`;
     default:
       return "did something";
   }
@@ -223,6 +225,8 @@ function linkFor(n: Notification): string | null {
       return "/discussions";
     case "copro_decision_open":
       return n.ref_id ? `/coproduce/${n.ref_id}?tab=decisions${n.payload?.decision_id ? `&item=${n.payload.decision_id}` : ""}` : "/coproduce";
+    case "profile_viewed":
+      return "/profile/viewers";
     default:
       return null;
   }
