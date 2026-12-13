@@ -71,8 +71,12 @@ export default function EditProfile() {
   const { userId, profile, loading } = useSession();
   // Lived experience and carer prompts are edited (and saved) separately so
   // one network's answers can never be overwritten by, or moved into, the other.
-  const { data: prompts = [], refetch: refetchPrompts } = useUserPrompts(userId, "lived_experience");
-  const { data: carerPrompts = [], refetch: refetchCarerPrompts } = useUserPrompts(userId, "carers");
+  const { data: prompts = [], refetch: refetchPrompts, isSuccess: promptsLoaded } = useUserPrompts(userId, "lived_experience");
+  const { data: carerPrompts = [], refetch: refetchCarerPrompts, isSuccess: carerPromptsLoaded } = useUserPrompts(userId, "carers");
+  // The prompt editors start from the saved answers, so they only open once
+  // those have loaded, and start again after each save (a section opened
+  // from a link used to show an empty editor, and saving it removed answers)
+  const promptsKey = (list: PromptAnswer[]) => list.map((p) => `${p.id}:${p.media?.path ?? ""}`).join(",");
   const { data: networks = [] } = useMyNetworks();
   const inLivedExperience = networks.length === 0 || networks.includes("lived_experience");
   const inCarers = networks.includes("carers");
@@ -235,13 +239,14 @@ export default function EditProfile() {
           open={openSection === "prompts"}
           onToggle={() => toggle("prompts")}
         >
-          <PromptsEditor
+          {!promptsLoaded ? <p className="text-sm text-ink3">Loading…</p> : <PromptsEditor
+            key={promptsKey(prompts)}
             userId={userId}
             existing={prompts}
             network="lived_experience"
             library={promptLibrary}
             onSaved={reload}
-          />
+          />}
         </SectionCard>
         </>)}
 
@@ -267,13 +272,14 @@ export default function EditProfile() {
           open={openSection === "carerPrompts"}
           onToggle={() => toggle("carerPrompts")}
         >
-          <PromptsEditor
+          {!carerPromptsLoaded ? <p className="text-sm text-ink3">Loading…</p> : <PromptsEditor
+            key={promptsKey(carerPrompts)}
             userId={userId}
             existing={carerPrompts}
             network="carers"
             library={carerPromptLibrary}
             onSaved={reload}
-          />
+          />}
         </SectionCard>
         </>)}
 
