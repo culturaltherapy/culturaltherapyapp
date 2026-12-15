@@ -176,6 +176,10 @@ function describe(n: Notification): string {
       return `asked for your response: ${n.payload?.decision_title ?? "a decision"} (${n.payload?.space_title ?? "co-production"})`;
     case "profile_viewed":
       return `viewed your profile`;
+    case "wave_received":
+      return `waved at you 👋 Wave back from their profile`;
+    case "wave_back":
+      return `waved back 👋 You can connect now`;
     default:
       return "did something";
   }
@@ -227,6 +231,9 @@ function linkFor(n: Notification): string | null {
       return n.ref_id ? `/coproduce/${n.ref_id}?tab=decisions${n.payload?.decision_id ? `&item=${n.payload.decision_id}` : ""}` : "/coproduce";
     case "profile_viewed":
       return "/profile/viewers";
+    case "wave_received":
+    case "wave_back":
+      return n.source_user_id ? `/profile/${n.source_user_id}` : null;
     default:
       return null;
   }

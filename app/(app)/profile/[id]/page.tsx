@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProfile } from "@/lib/hooks/useProfile";
 import { useRecordProfileView } from "@/lib/hooks/useProfileViews";
+import { WaveAction } from "@/components/profile/WaveAction";
 import { useUserPrompts } from "@/lib/hooks/useMyPrompts";
 import { useWallPosts } from "@/lib/hooks/useWallPosts";
 import { useProfileMedia } from "@/lib/hooks/useProfileMedia";
@@ -167,6 +168,16 @@ export default function ViewProfile() {
                 }}
                 alias={alias}
               />
+
+              {/* Waves: a hello before connecting (not once connected or a request is waiting) */}
+              {!connection && (
+                <WaveAction
+                  otherId={params.id}
+                  me={currentUserId}
+                  firstName={alias.split(" ")[0]}
+                  acceptsWaves={(profile as any)?.accepts_waves !== false}
+                />
+              )}
 
               {acceptsTribe && (
                 <button

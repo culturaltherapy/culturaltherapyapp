@@ -823,6 +823,7 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
   const [emailOnDm, setEmailOnDm] = React.useState((profile as any).email_on_dm !== false);
   const [showViews, setShowViews] = React.useState((profile as any).show_profile_views !== false);
   const [readReceipts, setReadReceipts] = React.useState((profile as any).show_read_receipts !== false);
+  const [waves, setWaves] = React.useState((profile as any).accepts_waves !== false);
   const [emailOnTribe, setEmailOnTribe] = React.useState((profile as any).email_on_tribe_activity !== false);
   const [emailOnConnections, setEmailOnConnections] = React.useState((profile as any).email_on_connections !== false);
   const [emailOnReplies, setEmailOnReplies] = React.useState((profile as any).email_on_replies !== false);
@@ -847,6 +848,7 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
         email_on_dm: emailOnDm,
         show_profile_views: showViews,
         show_read_receipts: readReceipts,
+        accepts_waves: waves,
         email_on_tribe_activity: emailOnTribe,
         email_on_connections: emailOnConnections,
         email_on_replies: emailOnReplies,
@@ -861,6 +863,13 @@ function ContactEditor({ userId, profile, onSaved }: { userId: string; profile: 
         <label className="flex items-center gap-2 text-sm text-ink2">
           <input type="checkbox" checked={tribe} onChange={(e) => setTribe(e.target.checked)} className="accent-terracotta" />
           Accept Tribe requests
+        </label>
+        <label className="flex items-start gap-2 text-sm text-ink2">
+          <input type="checkbox" checked={waves} onChange={(e) => setWaves(e.target.checked)} className="accent-terracotta mt-1" />
+          <span>
+            Let people wave at me
+            <span className="block text-xs text-ink3">A wave is a friendly hello from someone you&apos;re not connected with yet.</span>
+          </span>
         </label>
         <label className="flex items-center gap-2 text-sm text-ink2">
           <input type="checkbox" checked={dms} onChange={(e) => setDms(e.target.checked)} className="accent-terracotta" />

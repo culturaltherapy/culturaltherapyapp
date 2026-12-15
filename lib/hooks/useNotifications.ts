@@ -28,7 +28,9 @@ export type NotificationKind =
   | "room_suggestion_received"
   | "room_suggestion_approved"
   | "room_suggestion_declined"
-  | "profile_viewed";
+  | "profile_viewed"
+  | "wave_received"
+  | "wave_back";
 
 export type Notification = {
   id: string;
