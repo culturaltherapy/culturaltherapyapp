@@ -109,6 +109,9 @@ function NotificationRow({ n, onClick }: { n: Notification; onClick: () => void 
         {n.payload?.excerpt && (
           <p className="text-xs text-ink3 mt-1 line-clamp-2">{n.payload.excerpt}</p>
         )}
+        {n.kind === "connection_request" && n.payload?.message && (
+          <p className="text-xs text-ink2 mt-1 line-clamp-3">&ldquo;{n.payload.message}&rdquo;</p>
+        )}
         <p className="text-[11px] text-ink3 mt-1 font-mono">{timeAgo(n.created_at)}</p>
       </div>
       {unread && (

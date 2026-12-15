@@ -111,6 +111,11 @@ function ConnectionCard({ c, muted }: { c: any; muted?: boolean }) {
           </span>
         </div>
       </Link>
+      {c.status === "pending" && c.message && (
+        <p className="mt-3 text-sm text-ink2 border-l-2 border-line pl-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {c.direction === "incoming" ? "" : "Your note: "}&ldquo;{c.message}&rdquo;
+        </p>
+      )}
     </li>
   );
 }

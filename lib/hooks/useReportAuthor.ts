@@ -41,6 +41,7 @@ export function useReportAuthor(
           case "profile_media":     return "owner_id";
           case "media_comments":    return "author_id";
           case "discussion_posts":  return "author_id";
+          case "connections":       return "requester_id"; // a reported connection note
           default:                  return null;          // no single author
         }
       })();

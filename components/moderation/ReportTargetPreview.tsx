@@ -306,6 +306,18 @@ async function fetchTarget(table: string, id: string, reportId: string | null): 
         conversation: rows,
       };
     }
+    case "connections": {
+      // A note sent with a connection request (moderators can read it once reported)
+      const { data } = await (supa as any)
+        .from("connections").select("message, requester_id, recipient_id").eq("id", id).maybeSingle();
+      if (!data) return null;
+      const [from, to] = await Promise.all([aliasFor(data.requester_id), aliasFor(data.recipient_id)]);
+      return {
+        eyebrow: "Connection request note",
+        body: data.message ? `"${data.message}"` : "(no note)",
+        byline: `@${from ?? "?"} to @${to ?? "?"}`,
+      };
+    }
     case "profiles": {
       const { data } = await (supa as any)
         .from("profiles")

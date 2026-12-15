@@ -158,8 +158,8 @@ export default function ViewProfile() {
               <ConnectAction
                 connection={connection}
                 pending={sendConnection.isPending || acceptConnection.isPending}
-                onSend={async () => {
-                  try { await sendConnection.mutateAsync({ recipientId: params.id }); } catch (_) {}
+                onSend={async (note) => {
+                  await sendConnection.mutateAsync({ recipientId: params.id, message: note });
                 }}
                 onAccept={async () => {
                   if (connection?.id) {
@@ -428,21 +428,71 @@ function ViewConnectionsTab({ profileId, alias }: { profileId: string; alias: st
   );
 }
 
+const NOTE_MAX = 200;
+
+/** "Connect with …", with an optional note of up to 200 characters. */
+function ConnectWithNote({ alias, pending, onSend }: {
+  alias: string;
+  pending: boolean;
+  onSend: (note?: string) => Promise<void> | void;
+}) {
+  const first = alias.split(" ")[0];
+  const [open, setOpen] = React.useState(false);
+  const [note, setNote] = React.useState("");
+  const [err, setErr] = React.useState<string | null>(null);
+
+  if (!open) {
+    return <Button onClick={() => setOpen(true)}>Connect with {first}</Button>;
+  }
+  return (
+    <div className="w-full sm:w-80 surface p-3 text-left">
+      <label htmlFor="connect-note" className="text-sm text-ink">Add a note (optional)</label>
+      <p className="text-xs text-ink3 mt-0.5">
+        Say why you&apos;d like to connect. A short, personal note makes it more likely {first} will say yes.
+      </p>
+      <textarea
+        id="connect-note"
+        value={note}
+        onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))}
+        maxLength={NOTE_MAX}
+        rows={3}
+        autoFocus
+        placeholder={`Hi ${first}, …`}
+        className="mt-2 w-full rounded-md border border-line bg-bone px-3 py-2 text-[15px] outline-none focus:border-ink resize-none"
+      />
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <span className={`text-xs ${note.length >= NOTE_MAX ? "text-crisis" : "text-ink3"}`}>{note.length}/{NOTE_MAX}</span>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => { setOpen(false); setErr(null); }} disabled={pending}>Cancel</Button>
+          <Button
+            size="sm"
+            disabled={pending}
+            onClick={async () => {
+              setErr(null);
+              try { await onSend(note.trim() || undefined); setOpen(false); }
+              catch (e: any) { setErr(e?.message ?? "Couldn't send your request."); }
+            }}
+          >
+            {pending ? "Sending…" : "Send request"}
+          </Button>
+        </div>
+      </div>
+      {err && <p className="mt-1.5 text-xs text-crisis">{err}</p>}
+    </div>
+  );
+}
+
 function ConnectAction({
   connection, onSend, onAccept, pending, alias,
 }: {
   connection: any;
-  onSend: () => void;
+  onSend: (note?: string) => Promise<void> | void;
   onAccept: () => void;
   pending: boolean;
   alias: string;
 }) {
   if (!connection) {
-    return (
-      <Button onClick={onSend} disabled={pending}>
-        {pending ? "Sending…" : `Connect with ${alias.split(" ")[0]}`}
-      </Button>
-    );
+    return <ConnectWithNote alias={alias} pending={pending} onSend={onSend} />;
   }
 
   if (connection.status === "accepted") {
@@ -456,9 +506,20 @@ function ConnectAction({
   if (connection.status === "pending") {
     if (connection.direction === "incoming") {
       return (
-        <Button onClick={onAccept} disabled={pending}>
-          {pending ? "Accepting…" : `Accept ${alias.split(" ")[0]}'s request`}
-        </Button>
+        <div className="flex flex-col items-stretch sm:items-end gap-2">
+          {connection.message && (
+            <div className="sm:max-w-xs surface px-3 py-2 text-left">
+              <p className="text-xs text-ink3">{alias.split(" ")[0]}&apos;s note</p>
+              <p className="text-[15px] text-ink mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{connection.message}</p>
+              <div className="mt-1">
+                <ReportButton targetKind="message" targetTable="connections" targetId={connection.id} targetLabel="this note" />
+              </div>
+            </div>
+          )}
+          <Button onClick={onAccept} disabled={pending}>
+            {pending ? "Accepting…" : `Accept ${alias.split(" ")[0]}'s request`}
+          </Button>
+        </div>
       );
     }
     return (
@@ -468,9 +529,5 @@ function ConnectAction({
     );
   }
 
-  return (
-    <Button onClick={onSend} disabled={pending}>
-      {pending ? "Sending…" : `Connect with ${alias.split(" ")[0]}`}
-    </Button>
-  );
+  return <ConnectWithNote alias={alias} pending={pending} onSend={onSend} />;
 }
