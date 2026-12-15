@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const PUBLIC_PATHS = ["/", "/signin", "/onboarding", "/auth/callback", "/auth/confirm", "/privacy"];
+const PUBLIC_PATHS = ["/", "/signin", "/onboarding", "/auth/callback", "/auth/confirm", "/privacy", "/code-of-conduct"];
 
 // The app's old address. Members with an old bookmark or home-screen icon
 // were signing in there, but Google sign-in can only finish on the real

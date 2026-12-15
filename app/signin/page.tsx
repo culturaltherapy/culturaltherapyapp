@@ -318,8 +318,8 @@ export default function SignInPage() {
 
             <p className="mt-8 text-xs text-ink3 leading-relaxed">
               By continuing you agree to our{" "}
-              <a href="#" className="underline">Code of Conduct</a>,{" "}
-              <a href="#" className="underline">Terms</a> and{" "}
+              <Link href="/code-of-conduct" className="underline">Code of Conduct</Link>,{" "}
+              <Link href="/code-of-conduct#coc10" className="underline">Terms</Link> and{" "}
               <Link href="/privacy" className="underline">Privacy Policy</Link>. ID
               verification is required before posting publicly — we'll set
               that up during onboarding.

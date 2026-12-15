@@ -98,9 +98,10 @@ export default function Landing() {
             © {new Date().getFullYear()} Cultural Therapy · B.L.E.S.S
           </div>
           <div className="flex gap-4 text-sm text-ink3">
-            <a href="#" className="hover:text-ink">Code of conduct</a>
-            <a href="#" className="hover:text-ink">Privacy</a>
-            <a href="#" className="hover:text-ink">Terms</a>
+            <Link href="/code-of-conduct" className="hover:text-ink">Code of conduct</Link>
+            <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+            {/* No separate terms of service yet: the terms are the code of conduct's "Legal and terms" clause */}
+            <Link href="/code-of-conduct#coc10" className="hover:text-ink">Terms</Link>
           </div>
         </div>
       </footer>
