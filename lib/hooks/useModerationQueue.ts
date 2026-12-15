@@ -22,6 +22,8 @@ export type ModReport = {
   status: ReportStatus;
   notes: string | null;
   created_at: string;
+  /** Who the report is about (migration 052); for a conversation, the other person */
+  subject_user_id?: string | null;
   reporter?: { id: string; alias: string | null; avatar_url: string | null } | null;
 };
 

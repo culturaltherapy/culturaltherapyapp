@@ -7,6 +7,8 @@ import { getSupabaseBrowser } from "@/lib/supabase/client";
 type Props = {
   targetTable: string | null;
   targetId: string | null;
+  /** Needed for reported conversations: their copy is saved with the report */
+  reportId?: string | null;
 };
 
 /**
@@ -15,11 +17,11 @@ type Props = {
  * leaving the queue. Falls back to a small "(can't preview)" line if the
  * target_table isn't one we know how to render.
  */
-export function ReportTargetPreview({ targetTable, targetId }: Props) {
+export function ReportTargetPreview({ targetTable, targetId, reportId }: Props) {
   const { data, isLoading } = useQuery({
-    queryKey: ["report_target", targetTable, targetId],
+    queryKey: ["report_target", targetTable, targetId, reportId ?? null],
     enabled: !!targetTable && !!targetId,
-    queryFn: async () => fetchTarget(targetTable!, targetId!),
+    queryFn: async () => fetchTarget(targetTable!, targetId!, reportId ?? null),
     staleTime: 30_000,
   });
 
@@ -57,6 +59,7 @@ export function ReportTargetPreview({ targetTable, targetId }: Props) {
       {data.body && (
         <p className="whitespace-pre-wrap line-clamp-6">{data.body}</p>
       )}
+      {data.conversation && <ConversationCopy rows={data.conversation} />}
       {data.imageUrl && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -73,15 +76,41 @@ export function ReportTargetPreview({ targetTable, targetId }: Props) {
   );
 }
 
+type CopyRow = { seq: number; sender_id: string | null; sender_alias: string | null; body: string; sent_at: string };
+
 type Preview = {
   eyebrow?: string;
   title?: string;
   body?: string;
   imageUrl?: string;
   byline?: string;
+  conversation?: CopyRow[];
 };
 
-async function fetchTarget(table: string, id: string): Promise<Preview | null> {
+/** A reported conversation as it was when it was reported. */
+function ConversationCopy({ rows }: { rows: CopyRow[] }) {
+  if (rows.length === 0) return <p className="mt-1 text-xs text-ink3 italic">No messages were saved with this report. Reports made before 15 December 2026 don't include a copy of the conversation.</p>;
+  const first = rows[0].sender_id;
+  return (
+    <ol className="mt-2 max-h-96 overflow-y-auto space-y-2 pr-1" aria-label="Reported conversation">
+      {rows.map((m) => {
+        const left = m.sender_id === first;
+        return (
+          <li key={m.seq} className={`flex flex-col ${left ? "items-start" : "items-end"}`}>
+            <span className="text-[11px] text-ink3">
+              {m.sender_alias ?? "Deleted account"} · {new Date(m.sent_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+            </span>
+            <span className={`mt-0.5 max-w-[85%] rounded-xl px-3 py-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] ${left ? "bg-ink/5 text-ink" : "bg-ink text-bone"}`}>
+              {m.body}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+async function fetchTarget(table: string, id: string, reportId: string | null): Promise<Preview | null> {
   const supa = getSupabaseBrowser();
   if (!supa) return null;
 
@@ -260,18 +289,21 @@ async function fetchTarget(table: string, id: string): Promise<Preview | null> {
       };
     }
     case "dm_threads": {
-      // Sensitive — don't preview message bodies, just say who's in the
-      // thread. The moderator can open it manually if they need to.
+      // Moderators can't read conversations. A reported one is copied into
+      // the report when it's made (migration 059), and that copy is all
+      // moderators see: nothing sent afterwards.
+      if (!reportId) return null;
       const { data } = await (supa as any)
-        .from("dm_threads")
-        .select("user_a, user_b, last_message_at")
-        .eq("id", id)
-        .maybeSingle();
-      if (!data) return null;
-      const [a, b] = await Promise.all([aliasFor(data.user_a), aliasFor(data.user_b)]);
+        .from("mod_report_messages")
+        .select("seq, sender_id, sender_alias, body, sent_at")
+        .eq("report_id", reportId)
+        .order("seq", { ascending: true });
+      const rows = (data ?? []) as CopyRow[];
+      const people = Array.from(new Set(rows.map((m) => m.sender_alias ?? "Deleted account")));
       return {
-        eyebrow: "Direct message thread",
-        body: `Between @${a ?? "?"} and @${b ?? "?"}. Open the thread to see the messages — DMs are not previewed here for privacy.`,
+        eyebrow: `Direct message conversation · ${rows.length} message${rows.length === 1 ? "" : "s"}, as it was when reported`,
+        body: people.length > 0 ? `Between ${people.map((p) => `@${p}`).join(" and ")}` : undefined,
+        conversation: rows,
       };
     }
     case "profiles": {

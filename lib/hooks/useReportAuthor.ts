@@ -13,14 +13,23 @@ type Author = { id: string; alias: string | null; avatar_url: string | null } | 
 export function useReportAuthor(
   targetTable: string | null,
   targetId: string | null,
+  /** For a reported conversation: the other person (moderators can't read the conversation itself) */
+  subjectUserId?: string | null,
 ) {
   return useQuery({
-    queryKey: ["report_author", targetTable, targetId],
+    queryKey: ["report_author", targetTable, targetId, subjectUserId ?? null],
     enabled: !!targetTable && !!targetId,
     staleTime: 30_000,
     queryFn: async (): Promise<Author> => {
       const supa = getSupabaseBrowser();
       if (!supa || !targetTable || !targetId) return null;
+
+      if (targetTable === "dm_threads") {
+        if (!subjectUserId) return null;
+        const { data: prof } = await (supa as any)
+          .from("profiles").select("id, alias, avatar_url").eq("id", subjectUserId).maybeSingle();
+        return prof ?? null;
+      }
 
       const authorIdField = (() => {
         switch (targetTable) {

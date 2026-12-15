@@ -15,6 +15,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { SafeguardingBanner } from "@/components/messages/SafeguardingBanner";
+import { ReportButton } from "@/components/moderation/ReportButton";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
 import { PrivacyShield } from "@/components/privacy/PrivacyShield";
 import { timeAgo } from "@/lib/utils";
@@ -148,6 +149,13 @@ export default function ThreadView() {
             {otherTyping ? <span className="text-terracotta">typing…</span> : "Connected"}
           </p>
         </div>
+        <ReportButton
+          targetKind="thread"
+          targetTable="dm_threads"
+          targetId={meta.id}
+          targetLabel="this conversation"
+          className="shrink-0 px-2 py-1.5"
+        />
       </header>
 
       {/* Messages — wrapped with PrivacyShield for screenshot deterrence */}

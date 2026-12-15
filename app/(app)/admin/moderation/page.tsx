@@ -232,7 +232,7 @@ function formatAction(action: string): string {
 function ReportRow({ r }: { r: ModReport }) {
   const setStatus = useSetReportStatus();
   const hideContent = useHideContent();
-  const { data: author } = useReportAuthor(r.target_table, r.target_id);
+  const { data: author } = useReportAuthor(r.target_table, r.target_id, r.subject_user_id);
 
   const canHide =
     r.target_table != null && HIDEABLE_TABLES.has(r.target_table) && r.target_id != null;
@@ -290,7 +290,7 @@ function ReportRow({ r }: { r: ModReport }) {
             </p>
           )}
 
-          <ReportTargetPreview targetTable={r.target_table} targetId={r.target_id} />
+          <ReportTargetPreview targetTable={r.target_table} targetId={r.target_id} reportId={r.id} />
         </div>
 
         <div className="flex gap-1.5 flex-wrap">
@@ -373,7 +373,9 @@ function canonicalHrefFor(r: ModReport): string | null {
   if (r.target_kind === "profile") return `/profile/${r.target_id}`;
   if (r.target_table === "discussion_posts") return `/discussions/${r.target_id}`;
   if (r.target_table === "copro_spaces") return `/coproduce/${r.target_id}`;
-  if (r.target_kind === "thread" || r.target_table === "dm_threads") return `/messages/${r.target_id}`;
+  // Conversations: moderators read the copy saved with the report (shown in
+  // the preview); they can't open the conversation itself
+  if (r.target_table === "dm_threads") return null;
   // For wall posts / comments / media / prompts we don't have direct deep
   // links to a single row yet. The reporter's notes + the audit trail give
   // enough context to track them down.

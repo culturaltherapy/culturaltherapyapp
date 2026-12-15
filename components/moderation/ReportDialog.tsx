@@ -95,6 +95,12 @@ export function ReportDialog({ open, onClose, targetKind, targetTable, targetId,
           <p className="text-sm text-ink2">
             What's going on? This stays private — only moderators see reports.
           </p>
+          {targetTable === "dm_threads" && (
+            <p className="text-sm text-ink2 rounded-md border border-line bg-bone px-3 py-2">
+              Moderators will be able to read this whole conversation, up to now. Anything sent after you
+              report it stays private. The other person won&apos;t be told you reported it.
+            </p>
+          )}
 
           <Field label="Reason" required>
             <Select value={reason} onChange={(e) => setReason(e.target.value as Reason)}>
