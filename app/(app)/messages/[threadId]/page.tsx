@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { SafeguardingBanner } from "@/components/messages/SafeguardingBanner";
 import { ReportButton } from "@/components/moderation/ReportButton";
+import { VoiceRecorder } from "@/components/profile/VoiceRecorder";
+import { VoiceNotePlayer } from "@/components/messages/VoiceNotePlayer";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
 import { PrivacyShield } from "@/components/privacy/PrivacyShield";
 import { timeAgo } from "@/lib/utils";
@@ -37,6 +39,25 @@ export default function ThreadView() {
 
   const [meta, setMeta] = React.useState<ThreadMeta | null>(null);
   const [draft, setDraft] = React.useState("");
+  // Voice note: recording, then a preview to send or discard
+  const [recording, setRecording] = React.useState(false);
+  const [voice, setVoice] = React.useState<{ blob: Blob; durationS: number; url: string } | null>(null);
+  const [voiceErr, setVoiceErr] = React.useState<string | null>(null);
+  React.useEffect(() => () => { if (voice) URL.revokeObjectURL(voice.url); }, [voice]);
+
+  async function sendVoice() {
+    if (!voice) return;
+    setVoiceErr(null);
+    const body = draft.trim();
+    try {
+      await sendMsg.mutateAsync({ threadId: params.threadId, body, voice: { blob: voice.blob, durationS: voice.durationS } });
+      setVoice(null);
+      setDraft("");
+      stopped();
+    } catch (e: any) {
+      setVoiceErr(e?.message ?? "Couldn't send your voice note.");
+    }
+  }
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const listRef = React.useRef<HTMLUListElement>(null);
   const otherOnline = useOnlineStatus(meta?.other?.last_seen_at);
@@ -178,7 +199,10 @@ export default function ThreadView() {
                           : "bg-bone text-ink border border-line rounded-bl-md"
                       }`}
                     >
-                      {m.body}
+                      {m.media_kind === "audio" && (
+                        <VoiceNotePlayer path={m.media_path} durationS={m.media_duration_s} dark={mine} />
+                      )}
+                      {m.body?.trim() ? <div className={m.media_kind ? "mt-1.5" : ""}>{m.body}</div> : null}
                       <div className={`mt-1 text-[10px] ${mine ? "text-bone/60" : "text-ink3"}`}>
                         {timeAgo(m.created_at)}
                       </div>
@@ -206,6 +230,28 @@ export default function ThreadView() {
             <SafeguardingBanner threadId={params.threadId} />
           </div>
 
+          {recording && (
+            <VoiceRecorder
+              startNow
+              hint="Up to 5 minutes. You can listen back before sending."
+              onCancel={() => setRecording(false)}
+              onDone={(blob, secs) => { setRecording(false); setVoice({ blob, durationS: secs, url: URL.createObjectURL(blob) }); }}
+            />
+          )}
+          {voice && (
+            <div className="mt-2 rounded-md border border-line bg-bone p-3">
+              <VoiceNotePlayer src={voice.url} durationS={voice.durationS} />
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={sendVoice} disabled={sendMsg.isPending}>
+                  {sendMsg.isPending ? "Sending…" : "Send voice note"}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setVoice(null)} disabled={sendMsg.isPending}>Discard</Button>
+                <span className="text-xs text-ink3">Anything you type below is sent with it.</span>
+              </div>
+              {voiceErr && <p className="mt-1.5 text-xs text-crisis">{voiceErr}</p>}
+            </div>
+          )}
+
           <div className="pt-3 border-t border-line flex items-end gap-2">
             <textarea
               value={draft}
@@ -225,7 +271,18 @@ export default function ThreadView() {
                 }
               }}
             />
-            <Button size="sm" onClick={send} disabled={sendMsg.isPending || !draft.trim()}>
+            {!voice && !recording && (
+              <button
+                type="button"
+                onClick={() => { setVoiceErr(null); setRecording(true); }}
+                className="h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-full text-ink2 hover:bg-ink/5"
+                aria-label="Record a voice note"
+                title="Record a voice note"
+              >
+                <Icon name="mic" size={18} />
+              </button>
+            )}
+            <Button size="sm" onClick={voice ? sendVoice : send} disabled={sendMsg.isPending || recording || (!voice && !draft.trim())}>
               {sendMsg.isPending ? "…" : "Send"}
             </Button>
           </div>

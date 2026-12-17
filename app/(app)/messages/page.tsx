@@ -121,7 +121,11 @@ function ThreadRow({ t }: { t: any }) {
             </span>
           </div>
           <p className="text-sm text-ink3 truncate">
-            {t.last_message?.body ?? <em className="text-ink3">no messages yet</em>}
+            {t.last_message
+              ? (t.last_message.media_kind === "audio"
+                  ? `🎤 Voice note${t.last_message.body?.trim() ? `: ${t.last_message.body}` : ""}`
+                  : t.last_message.body)
+              : <em className="text-ink3">no messages yet</em>}
           </p>
         </div>
         {(t.unread_count ?? 0) > 0 && (

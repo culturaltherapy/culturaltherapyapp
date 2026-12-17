@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { VoiceNotePlayer } from "@/components/messages/VoiceNotePlayer";
 
 type Props = {
   targetTable: string | null;
@@ -76,7 +77,10 @@ export function ReportTargetPreview({ targetTable, targetId, reportId }: Props) 
   );
 }
 
-type CopyRow = { seq: number; sender_id: string | null; sender_alias: string | null; body: string; sent_at: string };
+type CopyRow = {
+  seq: number; sender_id: string | null; sender_alias: string | null; body: string; sent_at: string;
+  media_kind?: string | null; media_path?: string | null; media_duration_s?: number | null;
+};
 
 type Preview = {
   eyebrow?: string;
@@ -101,7 +105,8 @@ function ConversationCopy({ rows }: { rows: CopyRow[] }) {
               {m.sender_alias ?? "Deleted account"} · {new Date(m.sent_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
             </span>
             <span className={`mt-0.5 max-w-[85%] rounded-xl px-3 py-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] ${left ? "bg-ink/5 text-ink" : "bg-ink text-bone"}`}>
-              {m.body}
+              {m.media_kind === "audio" && <VoiceNotePlayer path={m.media_path} durationS={m.media_duration_s} dark={!left} />}
+              {m.body?.trim() ? <span className={m.media_kind ? "block mt-1.5" : ""}>{m.body}</span> : null}
             </span>
           </li>
         );
@@ -295,7 +300,7 @@ async function fetchTarget(table: string, id: string, reportId: string | null): 
       if (!reportId) return null;
       const { data } = await (supa as any)
         .from("mod_report_messages")
-        .select("seq, sender_id, sender_alias, body, sent_at")
+        .select("seq, sender_id, sender_alias, body, sent_at, media_kind, media_path, media_duration_s")
         .eq("report_id", reportId)
         .order("seq", { ascending: true });
       const rows = (data ?? []) as CopyRow[];

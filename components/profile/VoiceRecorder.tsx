@@ -19,9 +19,12 @@ function pickMime(): string {
  * itself at the limit. Nothing is uploaded here: onDone hands back the
  * recording so the prompt editor can save it with the rest of the answer.
  */
-export function VoiceRecorder({ onDone, onCancel }: {
+export function VoiceRecorder({ onDone, onCancel, hint = "Up to 5 minutes. You can listen back before saving.", startNow = false }: {
   onDone: (blob: Blob, durationS: number) => void;
   onCancel: () => void;
+  hint?: string;
+  /** Start recording as soon as it appears (the member already tapped a mic button) */
+  startNow?: boolean;
 }) {
   const [state, setState] = React.useState<"idle" | "recording" | "error">("idle");
   const [err, setErr] = React.useState<string | null>(null);
@@ -38,6 +41,12 @@ export function VoiceRecorder({ onDone, onCancel }: {
     streamRef.current = null;
   }, []);
   React.useEffect(() => () => { recRef.current?.state === "recording" && recRef.current.stop(); cleanup(); }, [cleanup]);
+
+  const started = React.useRef(false);
+  React.useEffect(() => {
+    if (startNow && !started.current) { started.current = true; start(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startNow]);
 
   async function start() {
     setErr(null);
@@ -93,7 +102,7 @@ export function VoiceRecorder({ onDone, onCancel }: {
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={start}><Icon name="mic" size={14} /> Start recording</Button>
           <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
-          <p className="w-full text-xs text-ink3">Up to 5 minutes. You can listen back before saving.</p>
+          <p className="w-full text-xs text-ink3">{hint}</p>
         </div>
       )}
       {err && <p className="mt-2 text-sm text-crisis">{err}</p>}

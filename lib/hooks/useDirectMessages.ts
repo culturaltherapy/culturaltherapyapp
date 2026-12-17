@@ -3,6 +3,7 @@ import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { useLiveTable } from "@/lib/realtime";
+import { uploadDmVoice } from "@/lib/hooks/useDmVoice";
 
 export type DmThread = {
   id: string;
@@ -12,7 +13,7 @@ export type DmThread = {
   created_at: string;
   other?: { id: string; alias: string | null; avatar_url: string | null; last_seen_at: string | null } | null;
   unread_count?: number;
-  last_message?: { body: string; sender_id: string; created_at: string } | null;
+  last_message?: { body: string; sender_id: string; created_at: string; media_kind?: string | null } | null;
 };
 
 export type DmMessage = {
@@ -25,6 +26,10 @@ export type DmMessage = {
   read_at: string | null;
   /** When the other person read it. Only set when both people have read receipts on. */
   seen_at: string | null;
+  /** A voice note (migration 062); body is then optional words alongside it */
+  media_kind?: "audio" | null;
+  media_path?: string | null;
+  media_duration_s?: number | null;
 };
 
 // ─────────────────────────────────────────────────────────────────
@@ -76,7 +81,7 @@ export function useMyDmThreads() {
 
         const { data: lastMsg } = await (supa as any)
           .from("dm_messages")
-          .select("body, sender_id, created_at")
+          .select("body, sender_id, created_at, media_kind")
           .eq("thread_id", t.id)
           .order("created_at", { ascending: false })
           .limit(1)
@@ -150,11 +155,27 @@ export function useThreadMessages(threadId: string | null) {
 export function useSendDm() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ threadId, body }: { threadId: string; body: string }) => {
+    mutationFn: async ({ threadId, body, voice }: {
+      threadId: string;
+      body: string;
+      /** A voice note recorded in the browser (up to 5 minutes) */
+      voice?: { blob: Blob; durationS: number };
+    }) => {
       const supa = getSupabaseBrowser();
       if (!supa) throw new Error("Not configured");
       const { data: { session } } = await supa.auth.getSession();
       if (!session) throw new Error("Not signed in");
+
+      let media: Record<string, unknown> = {};
+      if (voice) {
+        const up = await uploadDmVoice(threadId, session.user.id, voice.blob);
+        media = {
+          media_kind: "audio",
+          media_path: up.path,
+          media_mime: up.mime,
+          media_duration_s: Math.round(voice.durationS),
+        };
+      }
 
       const { data, error } = await (supa as any)
         .from("dm_messages")
@@ -162,6 +183,7 @@ export function useSendDm() {
           thread_id: threadId,
           sender_id: session.user.id,
           body: body.trim(),
+          ...media,
         })
         .select()
         .single();
